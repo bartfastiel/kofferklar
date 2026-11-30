@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // E2E against the real backend serving dist/ itself (STATIC_DIR, same CSP as Caddy), with an empty database, a
-// virtual passkey and the Pixel 6 Pro format (412 px).
+// virtual passkey and the Pixel 6 Pro format (412 px). E2E_PORT (default 4175) lets several runs share one machine.
 const pixel6pro = { ...devices['Pixel 7'], viewport: { width: 412, height: 892 }, screen: { width: 412, height: 892 }, deviceScaleFactor: 3.5 };
+const port = process.env.E2E_PORT || '4175';
+const base = 'http://localhost:' + port;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -13,15 +15,15 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'test-results/report' }]] : 'list',
   use: {
     ...pixel6pro,
-    baseURL: 'http://localhost:4175/',
+    baseURL: base + '/',
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
     acceptDownloads: true,
   },
   webServer: {
     command: 'node tools/e2e-server.mjs',
-    url: 'http://localhost:4175/api/health',
+    url: base + '/api/health',
     reuseExistingServer: false,
-    env: { PORT: '4175', ORIGIN: 'http://localhost:4175', STATIC_DIR: 'dist', DATA_DIR: 'test-results/e2e-data', },
+    env: { PORT: port, ORIGIN: base, STATIC_DIR: 'dist', DATA_DIR: 'test-results/e2e-data' },
   },
 });

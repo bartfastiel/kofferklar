@@ -1,35 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-
-const BASE = 'http://localhost:4175';
-const env = { ...process.env, DATA_DIR: 'test-results/e2e-data', ORIGIN: BASE };
-const cli = (...args: string[]) => execFileSync('node', ['dist-server/cli.mjs', ...args], { env }).toString();
-const shots = 'test-results/shots/';
-
-async function signUp(browser: Browser, name: string, colorScheme: 'light' | 'dark' = 'light'): Promise<Page> {
-  const viewport = { width: 412, height: 892 };
-  const context = await browser.newContext({ viewport, screen: viewport, colorScheme, deviceScaleFactor: 2 });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && !/401/.test(m.text()) && errors.push(m.text()));
-  (page as Page & { errors: string[] }).errors = errors;
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
-  const link = cli('invite', '--name', name).split('\n')[0];
-  await page.goto(link);
-  await expect(page.getByRole('heading', { name: `Hallo ${name}!` })).toBeVisible();
-  await page.getByRole('button', { name: 'Passkey einrichten' }).click();
-  await page.waitForURL(BASE + '/');
-  return page;
-}
-
-async function noOverflow(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-}
-
-const errorsOf = (page: Page) => (page as Page & { errors: string[] }).errors;
+import { expect, test } from '@playwright/test';
+import { BASE, cli, errorsOf, noOverflow, shots, signUp } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
