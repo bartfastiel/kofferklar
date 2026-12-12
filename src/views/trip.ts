@@ -9,12 +9,29 @@ import { clear, confirmButton, h, toast } from '../ui/dom.ts';
 
 const HIDE_KEY = 'kofferklar.hidePacked';
 
-function hidePacked(): boolean {
+export function hidePacked(): boolean {
   try {
     return localStorage.getItem(HIDE_KEY) === '1';
   } catch {
     return false;
   }
+}
+
+export function setHidePacked(on: boolean): void {
+  try {
+    localStorage.setItem(HIDE_KEY, on ? '1' : '0');
+  } catch {}
+}
+
+/** finish or reopen, delete */
+export function tripActions(t: Trip, noun: string, reopened: () => void): HTMLElement {
+  const toggle = () => void saveTrip({ ...(trip(t.id) || t), done: !t.done }).then(() => (t.done ? reopened() : go('home')));
+  return h(
+    'div',
+    { class: 'trip-actions' },
+    h('button', { type: 'button', class: 'ghost', onclick: toggle }, t.done ? `${noun} wieder öffnen` : `${noun} abschließen`),
+    confirmButton(`${noun} löschen`, 'Wirklich löschen?', () => void deleteTrip(t.id).then(() => go('home'))),
+  );
 }
 
 export function tripView(root: HTMLElement, id: string): void {
@@ -58,9 +75,7 @@ export function tripView(root: HTMLElement, id: string): void {
           checked: hide,
           onchange: (e: Event) => {
             hide = (e.target as HTMLInputElement).checked;
-            try {
-              localStorage.setItem(HIDE_KEY, hide ? '1' : '0');
-            } catch {}
+            setHidePacked(hide);
             renderList();
           },
         }),
@@ -178,24 +193,10 @@ export function tripView(root: HTMLElement, id: string): void {
       );
     }
     listBox.append(
-      h(
-        'div',
-        { class: 'trip-actions' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'ghost',
-            onclick: () => {
-              save({ ...t, done: !t.done });
-              if (!t.done) renderAll();
-              else go('home');
-            },
-          },
-          t.done ? 'Reise wieder öffnen' : 'Reise abschließen',
-        ),
-        confirmButton('Reise löschen', 'Wirklich löschen?', () => void deleteTrip(t.id).then(() => go('home'))),
-      ),
+      tripActions(t, 'Reise', () => {
+        t = trip(t.id) || t;
+        renderAll();
+      }),
     );
   }
 

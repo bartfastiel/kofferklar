@@ -34,6 +34,12 @@ test('an overnight business trip gets toothbrush and laptop, no fishing gear', (
   for (const x of ['Köder', 'Reisepass', 'Zelt']) assert.ok(!n.includes(x), x);
 });
 
+test('a blank list has only its own entries, not even the things for every trip', () => {
+  const own: Item = { id: 'x', name: 'Geschenk', category: 'Sonstiges', priority: 2, when: [], unless: [], trip: 't1', created: 0 };
+  const t = trip({ kind: '', nights: 0 }, { free: true });
+  assert.deepEqual(plan([...items, own, { ...own, id: 'y', trip: 't2' }], t).flatMap((s) => s.lines.map((l) => l.item.name)), ['Geschenk']);
+});
+
 test('a day of fishing: gear, licence, no toothbrush', () => {
   const n = names(trip({ kind: 'ausflug', nights: 0, pick: { travel: ['auto'], activities: ['angeln'] } }));
   for (const x of ['Köder', 'Haken', 'Angelruten', 'Rollen', 'Knüppel (Fischtöter)', 'Abhakmatte', 'Zange', 'Leatherman', 'Gummistiefel', 'Fischereischein', 'Sturmfeuerzeug']) assert.ok(n.includes(x), x);

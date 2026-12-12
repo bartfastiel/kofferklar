@@ -24,8 +24,8 @@ export function homeView(root: HTMLElement): void {
   const open = trips().filter((t) => !t.done);
   const done = trips().filter((t) => t.done);
   add(root,
-    h('a', { class: 'button primary wide big', href: link('new') }, '+ Neue Reise packen'),
-    open.length ? h('section', null, h('h2', { class: 'cat' }, 'Offen'), h('ul', { class: 'cards' }, open.map(card))) : h('p', { class: 'empty' }, 'Noch keine Reise. Ein paar Fragen, dann steht deine Packliste.'),
+    h('div', { class: 'start' }, h('a', { class: 'button primary wide big', href: link('new') }, '+ Neue Reise packen'), h('a', { class: 'button wide big', href: link('list') }, '+ Leere Liste')),
+    open.length ? h('section', null, h('h2', { class: 'cat' }, 'Offen'), h('ul', { class: 'cards' }, open.map(card))) : h('p', { class: 'empty' }, 'Noch keine Reise. Ein paar Fragen, dann steht deine Packliste – oder einfach selbst tippen.'),
     done.length ? h('details', { class: 'done-trips' }, h('summary', null, `Abgeschlossen (${done.length})`), h('ul', { class: 'cards' }, done.map(card))) : null,
     h('a', { class: 'button ghost wide', href: link('items') }, `Alle Gegenstände (${items().filter((i) => !i.trip).length})`),
   );

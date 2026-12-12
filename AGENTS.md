@@ -35,7 +35,7 @@ src/data/types.ts       Item (when: Gruppen von Tags, ODER über Gruppen, UND in
 src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal in eine leere Datenbank (server/seed.ts)
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
-src/views/              wizard (Konfigurator), trip (Packliste), item (Etwas fehlt / Bearbeiten), items, home, settings
+src/views/              wizard (Konfigurator), trip (Packliste), list (leere Liste, Trip mit free: nur Eigenes, keine Vorschläge), item (Etwas fehlt / Bearbeiten), items, home, settings
 server/                 app.ts (Anmeldung, Sitzungen, Abgleich), db.ts, seed.ts, cli.ts
 ```
 

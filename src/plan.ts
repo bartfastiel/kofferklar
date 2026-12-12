@@ -56,7 +56,7 @@ export function plan(items: Item[], trip: Trip): Section[] {
   const tags = tagsOf(trip.answers);
   const lines: Line[] = [];
   for (const item of items) {
-    if (item.trip && item.trip !== trip.id) continue;
+    if ((item.trip || trip.free) && item.trip !== trip.id) continue;
     const reason = item.trip ? [] : matches(item, tags);
     if (!reason) continue;
     lines.push({ item, qty: count(item.qty, trip.answers.nights), reason, checked: !!trip.checked[item.id], skipped: !!trip.skipped[item.id] });

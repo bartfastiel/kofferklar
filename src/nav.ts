@@ -1,5 +1,5 @@
 // Navigation through the hash (#/r/<id>), so the app runs under any path (also in previews).
-export type Route = 'home' | 'new' | 'trip' | 'answers' | 'add' | 'items' | 'item' | 'settings';
+export type Route = 'home' | 'new' | 'list' | 'trip' | 'answers' | 'add' | 'items' | 'item' | 'settings';
 
 export interface Place {
   route: Route;
@@ -7,7 +7,7 @@ export interface Place {
   params: URLSearchParams;
 }
 
-const PATHS: Record<string, Route> = { neu: 'new', r: 'trip', fragen: 'answers', fehlt: 'add', dinge: 'items', ding: 'item', einstellungen: 'settings' };
+const PATHS: Record<string, Route> = { neu: 'new', liste: 'list', r: 'trip', fragen: 'answers', fehlt: 'add', dinge: 'items', ding: 'item', einstellungen: 'settings' };
 
 export function current(): Place {
   const raw = location.hash.replace(/^#\/?/, '');

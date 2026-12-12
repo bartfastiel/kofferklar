@@ -46,6 +46,20 @@ export async function createTrip(title: string, answers: Answers, start?: string
   return t.id;
 }
 
+/** a blank list, named after today; stored with its first entry (addToList) */
+export function blankList(): Trip {
+  const title = 'Liste vom ' + new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+  return { id: newId(), title, free: true, answers: { kind: '', nights: 0, pick: {} }, checked: {}, skipped: {}, created: Date.now() };
+}
+
+/** adds entries to a blank list, in this order */
+export async function addToList(t: Trip, names: string[]): Promise<void> {
+  const base = Date.now();
+  const fresh = names.map((name, n) => ({ ...newItem({ name, category: 'Sonstiges', priority: 2, when: [], unless: [], trip: t.id }), created: base + n }));
+  await put([...(trip(t.id) ? [] : [{ store: 'trips' as const, value: t }]), ...fresh.map((value) => ({ store: 'items' as const, value }))]);
+  await reload();
+}
+
 export async function saveTrip(t: Trip): Promise<void> {
   await put([{ store: 'trips', value: t }]);
   await reload();

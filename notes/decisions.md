@@ -15,3 +15,10 @@
 - **Die Liste wird nicht gespeichert, sondern berechnet**: Eine Reise speichert nur Antworten, Abgehaktes und
   Ausgeblendetes. Neue Gegenstände und geänderte Antworten wirken sofort auf offene Reisen.
 - **Verleih** (an Nachbarn verliehene Dinge): eigene App, später (Daniel).
+
+## 2026-12-12 – Leere Liste
+
+- **Ohne Konfigurator** (Daniel): ein Tipp auf „Leere Liste“, dann nur noch tippen. Eine Reise mit `free`, die Einträge
+  sind Gegenstände mit `trip`; Abgleich und Fortschritt laufen wie sonst. Sie landen nicht in der Sammlung.
+- **Gespeichert wird erst mit dem ersten Eintrag**; der Name ist vorbelegt und im Kopf überschreibbar.
+- **Eingabefeld oben, Neuestes direkt darunter**: Unten verdeckt die Tastatur alles.
