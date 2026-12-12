@@ -1,0 +1,66 @@
+# Every push to main goes live once all checks (ci.yml, browser tests included) are green: through a WireGuard tunnel
+# over SSH to the server. The key of this repository may only run the server's app-deploy.sh for this app (forced
+# command: upload app|server, restart, health, df) – no shell.
+#
+# The repository and its logs are public, so the addresses are secrets, too, and masked in the logs.
+# Secrets: DEPLOY_HOST (the server inside the tunnel), DEPLOY_USER, DEPLOY_SSH_KEY, WG_CI_KEY, WG_ENDPOINT
+# (<public address>:<port>), APP_HOST (host name of the app). Variables: WG_CI_ADDRESS, WG_SERVER_PUB.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  production:
+    name: Production
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # one after the other, never stopped halfway through an upload
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      APP_HOST: ${{ secrets.APP_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Tunnel and SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          WG_CI_KEY: ${{ secrets.WG_CI_KEY }}
+          WG_ENDPOINT: ${{ secrets.WG_ENDPOINT }}
+          WG_CI_ADDRESS: ${{ vars.WG_CI_ADDRESS }}
+          WG_SERVER_PUB: ${{ vars.WG_SERVER_PUB }}
+        run: .github/scripts/ssh-setup.sh
+      - name: Upload
+        run: |
+          tar -C dist -czf - . | ssh "$DEPLOY_USER@$DEPLOY_HOST" upload app
+          tar -C dist-server -czf - . | ssh "$DEPLOY_USER@$DEPLOY_HOST" upload server
+      - name: Restart backend
+        run: |
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" restart
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" health
+      - name: Live check
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 "https://$APP_HOST/login/" | cmp - dist/login/index.html
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "https://$APP_HOST/api/health"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$APP_HOST/api/records")
+          if [ "$code" != 401 ]; then echo "::error::/api/records without a session: $code instead of 401"; exit 1; fi
