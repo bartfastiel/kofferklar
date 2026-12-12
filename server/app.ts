@@ -4,11 +4,14 @@
 // Conventions: errors as {"error": {"code", "message"}} (messages in German, they are shown in the app), fields in
 // snake_case, times in milliseconds. Every changing request needs a matching Origin header. Session cookie `__Host-kk`
 // (HttpOnly, Secure, SameSite=Lax); only the SHA-256 of the token is stored. Sessions last 90 days from last use.
+// Optional sign-on through a portal (server/portal.ts, only if configured): GET /api/portal/start and /callback. The
+// first time, the person confirms with the passkey of this app; such sessions end after 12 hours.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { beginSignOn, clearFlowCookie, finishSignOn, FLOW_COOKIE, PORTAL_SESSION_TTL, type PortalConfig, type PortalPerson } from './portal.ts';
 import { b64url, verifyAssertion, verifyRegistration } from './webauthn.ts';
 
 export interface Config {
@@ -18,6 +21,8 @@ export interface Config {
   rpId: string;
   rpName?: string;
   trustProxy?: boolean;
+  /** optional sign-on through a portal */
+  portal?: PortalConfig;
   /** development and tests only: serve this directory with the same access check as Caddy */
   staticDir?: string;
   now?: () => number;
@@ -128,9 +133,9 @@ export function createApp(cfg: Config) {
     if (!raw) return null;
     const hash = sha256hex(raw);
     const row = db
-      .prepare('SELECT s.user_id, s.last_used, u.name, u.role, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?')
-      .get(hash) as { user_id: string; last_used: number; name: string; role: string; disabled: number } | undefined;
-    if (!row || row.disabled || now() - row.last_used > SESSION_TTL) return null;
+      .prepare('SELECT s.user_id, s.last_used, s.expires, u.name, u.role, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?')
+      .get(hash) as { user_id: string; last_used: number; expires: number | null; name: string; role: string; disabled: number } | undefined;
+    if (!row || row.disabled || now() - row.last_used > SESSION_TTL || (row.expires !== null && row.expires <= now())) return null;
     if (now() - row.last_used > 3600 * 1000) db.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').run(now(), hash);
     return { userId: row.user_id, name: row.name, role: row.role, hash };
   }
@@ -141,16 +146,18 @@ export function createApp(cfg: Config) {
     return s;
   }
 
-  function startSession(res: ServerResponse, userId: string, req: IncomingMessage): void {
+  /** ttl: fixed lifetime in ms; without it the session lasts 90 days from last use */
+  function startSession(res: ServerResponse, userId: string, req: IncomingMessage, ttl?: number): void {
     const t = token();
-    db.prepare('INSERT INTO sessions (token_hash, user_id, created, last_used, user_agent) VALUES (?, ?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO sessions (token_hash, user_id, created, last_used, user_agent, expires) VALUES (?, ?, ?, ?, ?, ?)').run(
       sha256hex(t),
       userId,
       now(),
       now(),
       String(req.headers['user-agent'] || '').slice(0, 200),
+      ttl ? now() + ttl : null,
     );
-    res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${t}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=34560000`);
+    res.appendHeader('Set-Cookie', `${SESSION_COOKIE}=${t}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl ? ttl / 1000 : 34560000}`);
   }
 
   function newChallenge(kind: string, inviteHash: string | null, userId?: string): { id: string; challenge: string } {
@@ -216,6 +223,11 @@ export function createApp(cfg: Config) {
   }
 
   const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+  function redirect(res: ServerResponse, location: string): void {
+    res.writeHead(302, { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    res.end();
+  }
 
   const routes: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void> | void> = {
     'GET /api/health': (_req, res) => json(res, 200, { ok: true }),
@@ -411,6 +423,46 @@ export function createApp(cfg: Config) {
       }
       res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
       json(res, 200, { ok: true });
+    },
+
+    'GET /api/portal/start': (req, res) => {
+      if (!cfg.portal) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+      const s = session(req);
+      // already signed in here: nothing to do, an existing (longer) session is never replaced
+      if (s && db.prepare('SELECT sub FROM portal_links WHERE user_id = ?').get(s.userId)) return redirect(res, '/');
+      const flow = beginSignOn(cfg.portal);
+      res.setHeader('Set-Cookie', flow.cookie);
+      redirect(res, flow.location);
+    },
+
+    'GET /api/portal/callback': async (req, res, url) => {
+      if (!cfg.portal) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+      const ip = clientIp(req);
+      const flow = cookies(req)[FLOW_COOKIE];
+      res.setHeader('Set-Cookie', clearFlowCookie);
+      let person: PortalPerson;
+      try {
+        person = await finishSignOn(cfg.portal, flow, url.searchParams);
+      } catch (err) {
+        // without the cookie of a started sign-on nothing is written: strangers cannot fill the log
+        if (flow) audit('portal_fail', null, ip, (err as Error).message.slice(0, 100));
+        return redirect(res, '/login/');
+      }
+      const s = session(req);
+      const link = db.prepare('SELECT u.id, u.disabled FROM portal_links l JOIN users u ON u.id = l.user_id WHERE l.sub = ?').get(person.sub) as
+        | { id: string; disabled: number }
+        | undefined;
+      if (!link) {
+        // first time: only the passkey of this app proves who this is here; afterwards the sign-in page returns to start
+        if (!s) return redirect(res, '/login/?next=' + encodeURIComponent('/api/portal/start'));
+        db.prepare('INSERT OR IGNORE INTO portal_links (sub, user_id, created) VALUES (?, ?, ?)').run(person.sub, s.userId, now());
+        audit('portal_linked', s.userId, ip, person.sub);
+      } else if (!s) {
+        if (link.disabled) return redirect(res, '/login/');
+        audit('portal_login', link.id, ip);
+        startSession(res, link.id, req, PORTAL_SESSION_TTL);
+      }
+      redirect(res, '/');
     },
 
     // Sync: records since a cursor (time of arrival at the server), or upload. The newer change wins.

@@ -4,6 +4,7 @@
 //   invite --user <id|name> [--days 14]                               another device for an existing person
 //   users | audit [n] | logout <user-id> | passkey-remove <passkey-id> | backup <file>
 //   user-remove <user-id|name>                  disable a person, end their sessions
+//   portal-unlink <user-id|name>                forget the optional portal sign-on of a person, end their sessions
 //
 // Packing list (for agents and scripts; format in docs/list-format.md):
 //   items                                       every item in the list format, by category
@@ -66,6 +67,10 @@ try {
     db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR created_by = ?)').run(id, id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     console.log('disabled ' + id);
+  } else if (cmd === 'portal-unlink' && args[0]) {
+    const id = user(args[0]);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    console.log(db.prepare('DELETE FROM portal_links WHERE user_id = ?').run(id));
   } else if (cmd === 'passkey-remove' && args[0]) {
     console.log(db.prepare('DELETE FROM credentials WHERE id = ?').run(args[0]));
   } else if (cmd === 'audit') {
@@ -93,7 +98,7 @@ try {
       console.log(`${t.id}  ${t.done ? 'done ' : 'open '} ${p.done}/${p.total}  ${t.title}`);
     }
   } else {
-    console.log('Commands: invite | users | user-remove | logout | passkey-remove | audit | backup | items | import | trips');
+    console.log('Commands: invite | users | user-remove | portal-unlink | logout | passkey-remove | audit | backup | items | import | trips');
     process.exitCode = 1;
   }
 } catch (err) {

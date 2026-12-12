@@ -39,6 +39,10 @@ src/views/              wizard (Konfigurator), trip (Packliste), list (leere Lis
 server/                 app.ts (Anmeldung, Sitzungen, Abgleich), db.ts, seed.ts, cli.ts
 ```
 
+Optional: Anmeldung über ein Portal (`server/portal.ts`, Routen `/api/portal/start` und `/callback`), nur aktiv, wenn
+`PORTAL_URL`, `PORTAL_TOKEN_URL` und `PORTAL_CLIENT_ID` gesetzt sind. Beim ersten Mal bestätigt der eigene Passkey die
+Verknüpfung; solche Sitzungen enden nach 12 Stunden. Die eigene Anmeldung bleibt unverändert.
+
 ## Regeln
 
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.

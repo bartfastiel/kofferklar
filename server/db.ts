@@ -46,6 +46,12 @@ const SCHEMA = [
     invite_hash TEXT,
     created INTEGER NOT NULL
   )`,
+  // optional sign-on (server/portal.ts): which person of the portal is which person here
+  `CREATE TABLE IF NOT EXISTS portal_links (
+    sub TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE REFERENCES users(id),
+    created INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS audit (
     time INTEGER NOT NULL,
     user_id TEXT,
@@ -69,5 +75,8 @@ export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   for (const s of SCHEMA) db.exec(s);
+  // expires: fixed end of a session that came from the portal; NULL = 90 days from last use
+  const columns = db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[];
+  if (!columns.some((c) => c.name === 'expires')) db.exec('ALTER TABLE sessions ADD COLUMN expires INTEGER');
   return db;
 }
