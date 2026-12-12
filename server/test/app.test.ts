@@ -172,3 +172,87 @@ test('a change from the far future does not win forever; removed people lose the
   const code = new URL(inv.data.link).searchParams.get('invite');
   assert.equal((await call('/api/invites/info', { invite: code })).data.error.code, 'invite_invalid');
 });
+
+test('optional sign-on through a portal: first link with the own passkey, then without; sessions end after 12 hours', async () => {
+  let answer: unknown = { sub: 'portal-person', name: 'Daniel' };
+  const asked: Record<string, string>[] = [];
+  const tokens = createServer(async (req, res) => {
+    let s = '';
+    for await (const c of req) s += c;
+    asked.push(JSON.parse(s));
+    res.writeHead(answer ? 200 : 400).end(JSON.stringify(answer));
+  });
+  await new Promise<void>((r) => tokens.listen(0, '127.0.0.1', () => r()));
+  const portal = { url: 'https://portal.example.org', tokenUrl: 'http://127.0.0.1:' + (tokens.address() as AddressInfo).port + '/token', clientId: 'kofferklar' };
+  const withPortal = createApp({ db, origins: [ORIGIN], rpId: RP, portal, now: () => clock });
+  const srv = createServer((req, res) => void withPortal.handle(req, res));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const at = 'http://127.0.0.1:' + (srv.address() as AddressInfo).port;
+  const get = async (path: string, cookie = '') => {
+    const res = await fetch(at + path, { headers: { Cookie: cookie }, redirect: 'manual' });
+    await res.arrayBuffer();
+    return { status: res.status, location: res.headers.get('location'), set: res.headers.getSetCookie() };
+  };
+  const start = async (cookie = '') => {
+    const r = await get('/api/portal/start', cookie);
+    return { r, flow: String(r.set[0]).split(';')[0], state: new URL(r.location as string, at).searchParams.get('state') };
+  };
+  const sessionOf = (set: string[]) => set.find((c) => c.startsWith(SESSION_COOKIE + '='));
+  try {
+    const { dev, cookie, id } = await person('Pia', 'editor');
+
+    // unknown person, no session: no access, off to the passkey
+    let f = await start();
+    assert.ok(f.r.location?.startsWith('https://portal.example.org/authorize?client_id=kofferklar&'));
+    let back = await get('/api/portal/callback?code=c&state=' + f.state, f.flow);
+    assert.equal(back.location, '/login/?next=%2Fapi%2Fportal%2Fstart');
+    assert.equal(sessionOf(back.set), undefined);
+
+    // with the own session the link is made; the session itself stays
+    f = await start(cookie);
+    back = await get('/api/portal/callback?code=c&state=' + f.state, cookie + '; ' + f.flow);
+    assert.equal(back.location, '/');
+    assert.equal(sessionOf(back.set), undefined);
+    assert.equal((await get('/api/portal/start', cookie)).location, '/', 'already signed in');
+
+    // from now on without the passkey of this app, for 12 hours
+    f = await start();
+    back = await get('/api/portal/callback?code=c&state=' + f.state, f.flow);
+    assert.equal(back.location, '/');
+    const fresh = String(sessionOf(back.set));
+    assert.match(fresh, /HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=43200/);
+    const c = fresh.split(';')[0];
+    assert.equal((await call('/api/me', undefined, c)).data.user.id, id);
+    clock += 12 * 3600 * 1000;
+    assert.equal((await call('/api/me', undefined, c)).status, 401);
+    assert.equal((await call('/api/me', undefined, cookie)).status, 200, 'the own session still lasts 90 days');
+
+    // a foreign state never reaches the portal; a refused code gives no session
+    const before = asked.length;
+    f = await start();
+    assert.equal((await get('/api/portal/callback?code=c&state=foreign', f.flow)).location, '/login/');
+    assert.equal((await get('/api/portal/callback?code=c&state=' + f.state)).location, '/login/');
+    assert.equal(asked.length, before);
+    answer = null;
+    back = await get('/api/portal/callback?code=c&state=' + f.state, f.flow);
+    assert.equal(back.location, '/login/');
+    assert.equal(sessionOf(back.set), undefined);
+
+    // a disabled person stays out, even with a valid answer
+    answer = { sub: 'portal-person', name: 'Daniel' };
+    db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id);
+    f = await start();
+    back = await get('/api/portal/callback?code=c&state=' + f.state, f.flow);
+    assert.equal(back.location, '/login/');
+    assert.equal(sessionOf(back.set), undefined);
+    assert.equal((await login(dev)).status, 401);
+
+    // without configuration the routes do not exist
+    assert.equal((await call('/api/portal/start')).status, 404);
+  } finally {
+    srv.close();
+    tokens.close();
+    srv.closeAllConnections();
+    tokens.closeAllConnections();
+  }
+});
