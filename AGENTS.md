@@ -54,6 +54,8 @@ kein Besitzer die App offen hat. Mehr soll nicht aufs Handy.
 - Reisen nur über `changeTrip` ändern, nie einen gemerkten Stand speichern: Sonst gehen Haken anderer verloren.
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.
 - Nur relative Pfade in der App; Navigation über den Hash (`src/nav.ts`). CSP ohne `unsafe-inline`: keine `style`-Attribute.
+- Das Portal (`../portal`) zeigt eine Kopie des Symbols und soll immer passen (Daniel, 2026-12-12): Ändert sich
+  `public/icon.svg`, Name oder Kurztext, dort `catalog/` mitziehen und mit `tools/deploy.sh` ausrollen, ohne nachzufragen.
 - Keine Browser-Dialoge. Löschen ist zweistufig (`confirmButton`), Rückgängig über den Toast.
 - Tippflächen ≥ 44 px, Layout zuerst für 412 px (Pixel 6 Pro), kein waagerechter Überlauf (E2E prüft das).
 - Daniels echte Daten nur über die App oder `tools/kk.sh` ändern, nie per SQL. Vor größeren Eingriffen `backup`.
