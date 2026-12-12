@@ -30,3 +30,5 @@
 - **Haken einzeln zusammenführen** (`touched`): Vorher gewann die neuere Reise als Ganzes, gleichzeitiges Packen hätte
   Haken verschluckt.
 - **Push sparsam**: nur neue Einträge anderer, gebündelt, leise, und nur wenn die App zu ist. Haken nie.
+- **Beerenton statt Grün** (Daniel): Das Symbol war kaum von Anzeigenbuch zu unterscheiden. Grün und Blau sind in
+  Daniels Apps vergeben, Orange läge zu nah an den Warnfarben.

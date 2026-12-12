@@ -66,7 +66,7 @@ function emit(result) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1f6f6b">
+<meta name="theme-color" content="#9c2463">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kofferklar">
 <link rel="icon" href="${icon}" type="image/svg+xml">

@@ -1,14 +1,14 @@
 /* Kofferklar – mobile first (412 CSS px, Pixel 6 Pro); wider screens get a centred column.
    No inline style attributes (CSP). */
 :root {
-  --bg: #f4f6f5;
+  --bg: #f7f5f6;
   --card: #ffffff;
-  --ink: #18201f;
-  --muted: #5f6b69;
-  --line: #dde3e1;
-  --accent: #1f6f6b;
+  --ink: #211a1e;
+  --muted: #6d6168;
+  --line: #e4dde1;
+  --accent: #9c2463;
   --accent-ink: #ffffff;
-  --accent-soft: #e0efed;
+  --accent-soft: #f8e3ee;
   --must: #b4441f;
   --danger: #b03a24;
   --ok: #2e8540;
@@ -19,14 +19,14 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111615;
-    --card: #1a2120;
-    --ink: #e9eeed;
-    --muted: #9aa7a4;
-    --line: #2f3a38;
-    --accent: #6cc6bd;
-    --accent-ink: #0b1f1d;
-    --accent-soft: #1d3633;
+    --bg: #171215;
+    --card: #221b1f;
+    --ink: #f0e9ed;
+    --muted: #ab9da5;
+    --line: #3d3038;
+    --accent: #f08bbd;
+    --accent-ink: #2c0a1b;
+    --accent-soft: #45203a;
     --must: #ff9a72;
     --danger: #ff8a70;
     --ok: #6fd08a;
@@ -195,6 +195,6 @@ button.invite { flex: 0 0 auto; font-size: 16px; padding: 8px 16px; }
 body.login main { max-width: 480px; }
 body.login .card { margin-top: 24px; }
 
-#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 60; max-width: min(94vw, 520px); width: max-content; background: #1f2928; color: #fff; padding: 10px 14px; border-radius: 12px; display: flex; gap: 10px; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; font-size: 15px; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 60; max-width: min(94vw, 520px); width: max-content; background: #2b2127; color: #fff; padding: 10px 14px; border-radius: 12px; display: flex; gap: 10px; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; font-size: 15px; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#toast button.link { color: #8fe3d9; min-height: 36px; }
+#toast button.link { color: #ffb0d6; min-height: 36px; }
