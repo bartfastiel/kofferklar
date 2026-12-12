@@ -5,7 +5,7 @@ import { CATEGORIES, tagGroups, tagLabel } from '../data/questions.ts';
 import type { Item, Priority, Quantity } from '../data/types.ts';
 import { go, link } from '../nav.ts';
 import { byCategory, matches, tagsOf } from '../plan.ts';
-import { deleteItem, item, items, newItem, saveItem, saveTrip, trip } from '../state.ts';
+import { changeTrip, deleteItem, item, items, newItem, saveItem, trip } from '../state.ts';
 import { chips, describeWhen } from '../ui/chips.ts';
 import { clear, confirmButton, h, segmented, toast } from '../ui/dom.ts';
 
@@ -167,9 +167,11 @@ export function addView(root: HTMLElement, tripId: string): void {
     }
     await saveItem(saved);
     // what is added on the spot was usually just packed – or is still missing: leave it open
-    const skipped = { ...t!.skipped };
-    delete skipped[saved.id];
-    await saveTrip({ ...t!, skipped });
+    await changeTrip(t!, (x) => {
+      const skipped = { ...x.skipped };
+      delete skipped[saved.id];
+      return { ...x, skipped };
+    });
     go('trip', t!.id);
     toast(mode === 'once' ? `${n}: nur für diese Reise` : `Gemerkt: ${n} – ${describeWhen(saved)}`);
   }

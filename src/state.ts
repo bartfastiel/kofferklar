@@ -2,8 +2,9 @@
 import { parseList, seedId } from './data/listformat.ts';
 import { SEED } from './data/seed.ts';
 import { allRaw, loadAll, newId, put, remove, type DataSet } from './data/store.ts';
+import { stamp } from './data/merge.ts';
 import type { Answers, Item, Trip } from './data/types.ts';
-import { currentMode } from './sync.ts';
+import { currentMode, syncNow } from './sync.ts';
 
 let data: DataSet = { items: [], trips: [] };
 
@@ -60,7 +61,14 @@ export async function addToList(t: Trip, names: string[]): Promise<void> {
   await reload();
 }
 
-export async function saveTrip(t: Trip): Promise<void> {
+/**
+ * Changes a trip, always starting from its latest version – someone else may have changed it since the page was drawn.
+ * In memory at once, so a second tap builds on the first one even before that is stored.
+ */
+export async function changeTrip(start: Trip, change: (t: Trip) => Trip): Promise<void> {
+  const before = trip(start.id);
+  const t = before ? stamp(before, change(before), Date.now()) : change(start);
+  data.trips = data.trips.map((x) => (x.id === t.id ? t : x));
   await put([{ store: 'trips', value: t }]);
   await reload();
 }
@@ -74,6 +82,9 @@ export async function deleteTrip(id: string): Promise<void> {
 
 /** adds items whose name is not on the list yet (case-insensitive); returns how many were added */
 export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number> {
+  // on a device that has just signed in the collection may still be on its way: everything would come in twice
+  await syncNow();
+  await reload();
   const known = new Set(data.items.filter((i) => !i.trip).map((i) => i.name.trim().toLowerCase()));
   const fresh = list.filter((i) => !known.has(i.name.trim().toLowerCase()));
   if (fresh.length) await put(fresh.map((f) => ({ store: 'items' as const, value: newItem(f) })));

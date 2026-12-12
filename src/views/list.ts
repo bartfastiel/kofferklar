@@ -2,17 +2,20 @@
 // The field stays at the top, because on a phone the keyboard covers everything at the bottom; the newest entry is
 // right below it. Nothing is stored before the first entry, so opening a list by mistake leaves nothing behind.
 import type { Item, Trip } from '../data/types.ts';
+import { tellPlace } from '../live.ts';
 import { current, link } from '../nav.ts';
 import { plan, progress, type Line } from '../plan.ts';
-import { addToList, deleteItem, items, saveItem, saveTrip, trip } from '../state.ts';
+import { addToList, changeTrip, deleteItem, items, saveItem, trip } from '../state.ts';
 import { clear, h, toast } from '../ui/dom.ts';
-import { hidePacked, setHidePacked, tripActions } from './trip.ts';
+import { hidePacked, setHidePacked, tick, tripActions } from './trip.ts';
 
 const fold = (s: string) => s.trim().toLowerCase();
 
 /** the draft became a real list: from now on it has an address of its own (reload, back button) */
 function settle(id: string): void {
-  if (current().route === 'list') history.replaceState(null, '', link('trip', id));
+  if (current().route !== 'list') return;
+  history.replaceState(null, '', link('trip', id));
+  tellPlace();
 }
 
 /** the name in the header: tap and overwrite */
@@ -25,7 +28,7 @@ export function listTitle(start: Trip): HTMLElement {
     'aria-label': 'Name der Liste',
     autocomplete: 'off',
     enterkeyhint: 'done',
-    onfocus: () => window.setTimeout(() => input.select()),
+    onfocus: () => window.setTimeout(() => document.activeElement === input && input.select()),
     onkeydown: (e: Event) => {
       if ((e as KeyboardEvent).key === 'Enter') input.blur();
     },
@@ -33,7 +36,7 @@ export function listTitle(start: Trip): HTMLElement {
       const t = trip(start.id) || start;
       const title = input.value.trim();
       if (!title) return void (input.value = t.title);
-      void saveTrip({ ...t, title }).then(() => settle(t.id));
+      void changeTrip(t, (x) => ({ ...x, title })).then(() => settle(t.id));
     },
   });
   return input;
@@ -112,14 +115,10 @@ export function listView(root: HTMLElement, start: Trip): () => void {
         role: 'checkbox',
         'aria-checked': String(l.checked),
         onclick: () => {
-          const t = now();
-          const checked = { ...t.checked };
-          if (checked[i.id]) delete checked[i.id];
-          else checked[i.id] = true;
-          const on = !!checked[i.id];
+          const on = !now().checked[i.id];
           el.classList.toggle('checked', on);
           check.setAttribute('aria-checked', String(on));
-          void saveTrip({ ...t, checked }).then(renderHead);
+          void changeTrip(now(), (t) => tick(t, i.id, on)).then(renderHead);
           if (hide && on) window.setTimeout(() => el.remove(), 350);
         },
       },
@@ -158,7 +157,7 @@ export function listView(root: HTMLElement, start: Trip): () => void {
       actions.hidden = !actions.hidden;
       more.setAttribute('aria-expanded', String(!actions.hidden));
     };
-    const el = h('li', { class: 'line' + (l.checked ? ' checked' : '') }, check, more, actions);
+    const el = h('li', { class: 'line' + (l.checked ? ' checked' : ''), 'data-id': i.id }, check, more, actions);
     return el;
   }
 

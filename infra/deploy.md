@@ -74,6 +74,9 @@ kofferklar.{$DOMAIN} {
 Caddy mounts the static files read-only (`…/kofferklar:/kofferklar:ro`). A nightly job runs
 `node /srv/server/cli.mjs backup /data/sicherung.db` in the container and archives the copy.
 
+Optional push to the owner's phone through an ntfy server: `NTFY_URL`, `NTFY_TOKEN` (a user that may only write to this
+topic) and `NTFY_TOPIC` (default `kofferklar`) in the container's environment.
+
 ## GitHub Actions
 
 `.github/workflows/deploy.yml` runs on every push to `main`: all checks of `ci.yml`, build, upload through a WireGuard

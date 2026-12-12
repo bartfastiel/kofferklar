@@ -92,7 +92,7 @@ export async function initSync(onPulled: () => void): Promise<Mode> {
   }
   useDatabase(true);
   mode = 'server';
-  onLocalChange(() => schedule(1500));
+  onLocalChange(() => schedule(200));
   window.addEventListener('online', () => schedule(0));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') schedule(0);
@@ -135,14 +135,13 @@ export function syncNow(): Promise<number> {
 
 async function run(): Promise<number> {
   lastError = '';
-  const lastPush = (await getMeta<number>('pushed')) || 0;
+  const started = Date.now();
+  const lastPush = Math.min((await getMeta<number>('pushed')) || 0, started - 1);
   const changed: RemoteRecord[] = [];
-  let maxUpdated = lastPush;
   for (const s of STORES) {
     for (const r of await allRaw<Base>(s)) {
       if ((r.updated || 0) > lastPush) {
         changed.push({ store: s, id: r.id, updated: r.updated || 0, deleted: !!r.deleted, data: r.deleted ? null : r });
-        maxUpdated = Math.max(maxUpdated, r.updated || 0);
       }
     }
   }
@@ -151,7 +150,9 @@ async function run(): Promise<number> {
     if (res.status === 401) return (toLogin(), 0);
     if (!res.ok) throw new Error('Hochladen fehlgeschlagen (' + res.status + ')');
   }
-  if (changed.length) await setMeta('pushed', maxUpdated);
+  // this device's clock, not the records' times: those may come from a device whose clock is ahead, and changes made here
+  // in the meantime would never be sent
+  if (changed.length) await setMeta('pushed', started - 1);
 
   let cursor = (await getMeta<number>('cursor')) || 0;
   let applied = 0;

@@ -22,3 +22,11 @@
   sind Gegenstände mit `trip`; Abgleich und Fortschritt laufen wie sonst. Sie landen nicht in der Sammlung.
 - **Gespeichert wird erst mit dem ersten Eintrag**; der Name ist vorbelegt und im Kopf überschreibbar.
 - **Eingabefeld oben, Neuestes direkt darunter**: Unten verdeckt die Tastatur alles.
+
+## 2026-12-12 – Zusammen packen
+
+- **WebSocket nur für Anwesenheit und Anstoß** (Daniel): Die Inhalte laufen weiter über den einen geprüften Abgleich.
+  Verbunden nur, solange die App sichtbar ist; ohne Verbindung geht alles wie bisher.
+- **Haken einzeln zusammenführen** (`touched`): Vorher gewann die neuere Reise als Ganzes, gleichzeitiges Packen hätte
+  Haken verschluckt.
+- **Push sparsam**: nur neue Einträge anderer, gebündelt, leise, und nur wenn die App zu ist. Haken nie.

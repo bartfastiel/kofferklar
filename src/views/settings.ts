@@ -2,8 +2,8 @@
 import { formatList, parseList } from '../data/listformat.ts';
 import { byCategory } from '../plan.ts';
 import { importItems, items } from '../state.ts';
-import { account, currentMode, logout, post, rename, syncInfo } from '../sync.ts';
-import { clear, fmtDateTime, h, toast } from '../ui/dom.ts';
+import { account, currentMode, isOwner, logout, post, rename, syncInfo } from '../sync.ts';
+import { clear, confirmButton, fmtDateTime, h, toast } from '../ui/dom.ts';
 
 async function copy(text: string, what: string): Promise<void> {
   try {
@@ -12,6 +12,54 @@ async function copy(text: string, what: string): Promise<void> {
   } catch {
     toast('Kopieren nicht möglich – bitte von Hand markieren');
   }
+}
+
+/** creates an invite and shows its link */
+async function invite(body: object, box: HTMLElement): Promise<void> {
+  const res = await post('/api/invites', body);
+  const data = await res.json().catch(() => ({}));
+  clear(box);
+  if (!res.ok) return void box.append(h('p', { class: 'hint' }, (data.error && data.error.message) || 'Nicht möglich.'));
+  box.append(h('input', { type: 'text', readonly: true, value: data.link, class: 'mono', 'aria-label': 'Einladungslink' }), h('button', { type: 'button', class: 'ghost', onclick: () => void copy(data.link, 'Link') }, 'Link kopieren'));
+}
+
+/** packing together: who has access, invite someone, remove someone (owner only) */
+function peopleCard(myId: string): HTMLElement {
+  const list = h('ul', { class: 'plain' });
+  const linkBox = h('div');
+  const name = h('input', { type: 'text', maxlength: 40, placeholder: 'Name', 'aria-label': 'Name der Person', autocomplete: 'off' });
+  const load = async () => {
+    const res = await fetch('/api/members', { credentials: 'same-origin' }).catch(() => null);
+    if (!res || !res.ok) return;
+    const { members } = (await res.json()) as { members: { id: string; name: string }[] };
+    clear(list);
+    for (const m of members.filter((x) => x.id !== myId)) {
+      list.append(h('li', null, h('span', null, m.name), confirmButton('Entfernen', 'Wirklich entfernen?', () => void post('/api/members/remove', { user_id: m.id }).then((r) => (toast(r.ok ? m.name + ' hat keinen Zugang mehr' : 'Nicht möglich'), load())))));
+    }
+  };
+  void load();
+  return h(
+    'section',
+    { class: 'card' },
+    h('h2', null, 'Zusammen packen'),
+    h('p', { class: 'muted' }, 'Wer eingeladen ist, sieht und ändert alle Reisen und Gegenstände. Der Link gilt einmal, 14 Tage lang.'),
+    list,
+    h(
+      'form',
+      {
+        class: 'entry-form',
+        onsubmit: (e: Event) => {
+          e.preventDefault();
+          const n = name.value.trim();
+          if (n) void invite({ name: n, role: 'editor' }, linkBox);
+          else name.focus();
+        },
+      },
+      name,
+      h('button', { type: 'submit', class: 'primary invite' }, 'Einladen'),
+    ),
+    linkBox,
+  );
 }
 
 export function settingsView(root: HTMLElement): void {
@@ -34,13 +82,7 @@ export function settingsView(root: HTMLElement): void {
           {
             type: 'button',
             class: 'ghost',
-            onclick: async () => {
-              const res = await post('/api/invites', { user_id: me.user.id, role: me.user.role });
-              const data = await res.json().catch(() => ({}));
-              clear(linkBox);
-              if (!res.ok) return void linkBox.append(h('p', { class: 'hint' }, (data.error && data.error.message) || 'Nicht möglich.'));
-              linkBox.append(h('input', { type: 'text', readonly: true, value: data.link, class: 'mono' }), h('button', { type: 'button', class: 'ghost', onclick: () => void copy(data.link, 'Link') }, 'Link kopieren'));
-            },
+            onclick: () => void invite({ user_id: me.user.id, role: me.user.role }, linkBox),
           },
           'Link erzeugen',
         ),
@@ -48,6 +90,7 @@ export function settingsView(root: HTMLElement): void {
         h('button', { type: 'button', class: 'danger', onclick: () => void logout() }, 'Abmelden'),
       ),
     );
+    if (isOwner()) root.append(peopleCard(me.user.id));
   } else {
     root.append(h('p', { class: 'notice' }, mode === 'preview' ? 'Vorschau: eigene Testdaten, kein Abgleich.' : 'Lokaler Modus: Daten nur auf diesem Gerät.'));
   }
