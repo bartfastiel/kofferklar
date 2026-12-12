@@ -73,4 +73,14 @@ kofferklar.{$DOMAIN} {
 
 Caddy mounts the static files read-only (`…/kofferklar:/kofferklar:ro`). A nightly job runs
 `node /srv/server/cli.mjs backup /data/sicherung.db` in the container and archives the copy.
-`tools/deploy.sh` uploads `dist/` and `dist-server/` and restarts the container.
+
+## GitHub Actions
+
+`.github/workflows/deploy.yml` runs on every push to `main`: all checks of `ci.yml`, build, upload through a WireGuard
+tunnel, restart, live check. The SSH key of this repository is accepted only from its own tunnel address and only runs
+the infrastructure repository's `infra/app-deploy.sh kofferklar` (upload, restart, health, df), no shell.
+
+Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `WG_CI_KEY`, `WG_ENDPOINT`, `APP_HOST`; variables:
+`WG_CI_ADDRESS`, `WG_SERVER_PUB`. The addresses are secrets because the logs are public.
+
+`tools/deploy.sh` does the same from a workstation with SSH access, for emergencies.

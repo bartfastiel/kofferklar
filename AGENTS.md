@@ -7,7 +7,7 @@ die Packliste. Lieber zu viele Einträge als zu wenige, dafür nach Priorität s
 Laufzeit-Abhängigkeiten. Antworten und Doku auf Deutsch, Code, Kommentare und Commits auf Englisch.
 
 Öffentliches Repo `bartfastiel/kofferklar` unter MIT-Lizenz. Der Hostname gehört nicht ins Repo (keine Links); er steht
-nur in der Server-Konfiguration.
+nur in der Server-Konfiguration und in den Actions-Secrets (Logs sind öffentlich).
 
 ## Befehle
 
@@ -19,7 +19,7 @@ node tools/icons.mjs         # PNG-Symbole aus public/icon.svg
 tools/kk.sh items            # ganze Liste im Textformat (docs/list-format.md) vom Server
 tools/kk.sh import [--probe] < liste.txt   # neue Gegenstände einspielen (vorhandene Namen bleiben unberührt)
 tools/kk.sh trips | invite --name … | users | audit | backup <datei>
-tools/deploy.sh              # bauen, hochladen, Backend neu starten
+tools/deploy.sh              # nur im Notfall: von Hand ausrollen (sonst übernimmt das GitHub Actions)
 ```
 
 ## Aufbau
@@ -49,6 +49,11 @@ server/                 app.ts (Anmeldung, Sitzungen, Abgleich), db.ts, seed.ts,
 - Keine Attribution an KI-Werkzeuge, weder in Commits noch in PRs oder Dateien (wie in Daniels anderen Repos; der
   commit-msg-Hook lehnt solche Zeilen ab). Conventional Commits auf Englisch.
 - Keine Links im Repo (pre-commit-Hook), keine persönlichen Daten, keine Zugangsdaten. Das Repo ist öffentlich.
+
+## CI/CD
+
+`ci.yml` prüft jeden Pull Request (Typen, Unit- und Servertests, Build, E2E). **Jeder Push auf `main` geht live**
+(`deploy.yml`), sobald dieselben Prüfungen grün sind. Einrichtung und Secrets: `infra/deploy.md`.
 
 ## Hosting
 
