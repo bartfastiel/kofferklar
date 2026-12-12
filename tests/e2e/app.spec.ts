@@ -152,6 +152,9 @@ test('configurator → packing list → pack → something was missing → learn
 
 test('dark mode, settings, import as text', async ({ browser }) => {
   const page = await signUp(browser, 'Zweit', 'dark');
+  // a slow first sync: the import waits for it instead of adding everything twice
+  await page.route('**/api/records?*', (r) => setTimeout(() => void r.continue(), 1000));
+  await page.reload();
   await page.goto(BASE + '/#/einstellungen');
   await page.locator('textarea').fill('# Angeln\nKöderbox mit Spinnern | 1 | angeln\nZahnbürste | 1 | nacht');
   await page.getByRole('button', { name: 'Übernehmen' }).click();
