@@ -1,5 +1,6 @@
 // Overview (#/): start a new trip, open trips first, finished ones below.
 import type { Trip } from '../data/types.ts';
+import { othersIn } from '../live.ts';
 import { link } from '../nav.ts';
 import { plan, progress } from '../plan.ts';
 import { items, trips } from '../state.ts';
@@ -7,6 +8,7 @@ import { add, fmtDate, h } from '../ui/dom.ts';
 
 function card(t: Trip): HTMLElement {
   const p = progress(plan(items(), t));
+  const here = othersIn(t.id).map((x) => x.name);
   return h(
     'li',
     null,
@@ -15,6 +17,7 @@ function card(t: Trip): HTMLElement {
       { class: 'trip-card' + (t.done ? ' done' : ''), href: link('trip', t.id) },
       h('span', { class: 'name' }, t.title),
       h('small', null, [t.start ? fmtDate(Date.parse(t.start + 'T12:00:00')) : '', t.done ? 'abgeschlossen' : `${p.done} von ${p.total} eingepackt`].filter(Boolean).join(' · ')),
+      here.length ? h('small', { class: 'here' }, here.join(' und ') + (here.length > 1 ? ' sind' : ' ist') + ' gerade hier') : null,
       t.done ? null : h('progress', { max: Math.max(1, p.total), value: p.done, 'aria-hidden': 'true' }),
     ),
   );

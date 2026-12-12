@@ -3,6 +3,7 @@
 // One database (kofferklar); previews (…/pr-<nr>/) and local mode without a server get databases of their own and
 // never sync. Every change sets `updated`; deleting leaves a tombstone ({id, deleted: true}) so other devices learn
 // about it.
+import { mergeTrips } from './merge.ts';
 import type { Base, Item, Trip } from './types.ts';
 
 export type StoreName = 'items' | 'trips';
@@ -83,7 +84,8 @@ export async function put(items: { store: StoreName; value: Base }[]): Promise<v
   const tx = db.transaction(stores, 'readwrite');
   const t = Date.now();
   for (const { store, value } of items) {
-    const v: Base = { ...value, updated: t };
+    // later than the version it is based on, even if this clock is slow
+    const v: Base = { ...value, updated: Math.max(t, (value.updated || 0) + 1) };
     delete v.deleted;
     tx.objectStore(store).put(v);
   }
@@ -94,11 +96,14 @@ export async function put(items: { store: StoreName; value: Base }[]): Promise<v
 export async function remove(store: StoreName, id: string): Promise<void> {
   const db = await open();
   const tx = db.transaction(store, 'readwrite');
-  tx.objectStore(store).put({ id, updated: Date.now(), deleted: true });
+  const os = tx.objectStore(store);
+  const old = (await request(os.get(id))) as Base | undefined;
+  os.put({ id, updated: Math.max(Date.now(), ((old && old.updated) || 0) + 1), deleted: true });
   await done(tx);
   listeners.forEach((f) => f());
 }
 
+/** stores what came from the server; returns how many records are different from before */
 export async function applyRemote(records: { store: string; id: string; updated: number; deleted: boolean; data: unknown }[]): Promise<number> {
   const db = await open();
   const tx = db.transaction(STORES, 'readwrite');
@@ -107,8 +112,13 @@ export async function applyRemote(records: { store: string; id: string; updated:
     if (STORES.indexOf(r.store as StoreName) < 0) continue;
     const os = tx.objectStore(r.store);
     const local = (await request(os.get(r.id))) as Base | undefined;
-    if (local && (local.updated || 0) > r.updated) continue;
-    os.put(r.deleted ? { id: r.id, updated: r.updated, deleted: true } : { ...(r.data as object), id: r.id, updated: r.updated });
+    const localLater = !!local && (local.updated || 0) > r.updated;
+    let next: Base = r.deleted ? { id: r.id, updated: r.updated, deleted: true } : { ...(r.data as object), id: r.id, updated: r.updated };
+    if (local && r.store === 'trips' && !r.deleted && !local.deleted) {
+      next = localLater ? mergeTrips(next as Trip, local as Trip) : { ...mergeTrips(local as Trip, next as Trip), updated: r.updated };
+    } else if (localLater) continue;
+    if (JSON.stringify(next) === JSON.stringify(local)) continue;
+    os.put(next);
     count++;
   }
   await done(tx);

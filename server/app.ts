@@ -11,6 +11,10 @@ import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { mergeTrips } from '../src/data/merge.ts';
+import type { Trip } from '../src/data/types.ts';
+import { createLive } from './live.ts';
+import { createPush, type PushConfig } from './push.ts';
 import { beginSignOn, clearFlowCookie, finishSignOn, FLOW_COOKIE, PORTAL_SESSION_TTL, type PortalConfig, type PortalPerson } from './portal.ts';
 import { b64url, verifyAssertion, verifyRegistration } from './webauthn.ts';
 
@@ -26,6 +30,8 @@ export interface Config {
   /** development and tests only: serve this directory with the same access check as Caddy */
   staticDir?: string;
   now?: () => number;
+  /** push to the owner's phone when someone else adds something */
+  push?: PushConfig;
 }
 
 export const SESSION_COOKIE = '__Host-kk';
@@ -139,6 +145,10 @@ export function createApp(cfg: Config) {
     if (now() - row.last_used > 3600 * 1000) db.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').run(now(), hash);
     return { userId: row.user_id, name: row.name, role: row.role, hash };
   }
+
+  const live = createLive(cfg.origins, session);
+  // whoever has the app open sees it there
+  const push = cfg.push ? createPush(cfg.push, cfg.origins[0], () => !live.present('owner')) : null;
 
   function requireSession(req: IncomingMessage): Session {
     const s = session(req);
@@ -259,6 +269,7 @@ export function createApp(cfg: Config) {
       const name = text(b.name, 40);
       if (!name) throw new HttpError(400, 'bad_request', 'Bitte einen Namen angeben.');
       db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, s.userId);
+      live.recheck();
       json(res, 200, { ok: true, name });
     },
 
@@ -304,6 +315,7 @@ export function createApp(cfg: Config) {
       db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR created_by = ?)').run(id, id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
       audit('member_removed', s.userId, clientIp(req), id);
+      live.recheck();
       json(res, 200, { ok: true });
     },
 
@@ -420,6 +432,7 @@ export function createApp(cfg: Config) {
       if (s) {
         db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(s.hash);
         audit('logout', s.userId, clientIp(req));
+        live.recheck();
       }
       res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
       json(res, 200, { ok: true });
@@ -490,6 +503,7 @@ export function createApp(cfg: Config) {
       const mayWrite = s.role === 'owner' || s.role === 'editor';
       let accepted = 0;
       let rejected = 0;
+      const added = new Map<string, string[]>();
       const get = db.prepare('SELECT json, updated, deleted FROM records WHERE store = ? AND id = ?');
       const put = db.prepare(
         'INSERT INTO records (store, id, json, updated, received, deleted) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (store, id) DO UPDATE SET json = excluded.json, updated = excluded.updated, received = excluded.received, deleted = excluded.deleted',
@@ -502,17 +516,30 @@ export function createApp(cfg: Config) {
             throw new HttpError(400, 'bad_request', 'Ungültiger Datensatz.');
           }
           const data = rec.deleted ? null : rec.data === undefined ? null : rec.data;
-          const serial = JSON.stringify(data);
+          let serial = JSON.stringify(data);
           if (serial.length > 256 * 1024) throw new HttpError(413, 'too_large', 'Datensatz zu groß.');
           // a clock far ahead must not win against every later change: at most one day ahead of the server
-          const updated = Math.min(Number.isFinite(Number(rec.updated)) ? Number(rec.updated) : 0, now() + 86400000);
+          let updated = Math.min(Number.isFinite(Number(rec.updated)) ? Number(rec.updated) : 0, now() + 86400000);
           const old = get.get(rec.store, rec.id) as { json: string; updated: number; deleted: number } | undefined;
-          if (old && old.updated > updated) continue;
           if (!mayWrite) {
             rejected++;
             continue;
           }
           if (old && old.json === serial && !!old.deleted === !!rec.deleted) continue;
+          if (old && rec.store === 'trips' && !old.deleted && !rec.deleted && data && typeof data === 'object') {
+            // several people pack the same list: tick by tick the later change wins, not the whole record
+            const before = JSON.parse(old.json) as Trip;
+            const max = now() + 86400000;
+            const merged = old.updated > updated ? mergeTrips(data as Trip, before, max) : mergeTrips(before, data as Trip, max);
+            serial = JSON.stringify(merged);
+            updated = Math.max(old.updated, updated);
+            if (serial === old.json) continue;
+          } else if (old && old.updated > updated) continue;
+          const fresh = data as { name?: unknown; trip?: unknown } | null;
+          if (push && !old && rec.store === 'items' && fresh && s.role !== 'owner') {
+            const list = typeof fresh.trip === 'string' ? fresh.trip : '';
+            added.set(list, (added.get(list) || []).concat(text(fresh.name, 80)));
+          }
           put.run(rec.store, rec.id, serial, updated, received++, rec.deleted ? 1 : 0);
           accepted++;
         }
@@ -520,6 +547,13 @@ export function createApp(cfg: Config) {
       } catch (err) {
         db.exec('ROLLBACK');
         throw err;
+      }
+      if (accepted) live.changed();
+      if (push && !live.present('owner')) {
+        for (const [id, names] of added) {
+          const t = get.get('trips', id) as { json: string } | undefined;
+          push.added({ who: s.name, trip: id, list: t ? text((JSON.parse(t.json) as { title?: unknown } | null)?.title, 80) : '', names: names.filter(Boolean) });
+        }
       }
       if (rejected) audit('records_rejected', s.userId, clientIp(req), String(rejected));
       json(res, 200, { accepted, rejected });
@@ -584,7 +618,7 @@ export function createApp(cfg: Config) {
     }
   }
 
-  return { handle };
+  return { handle, upgrade: live.upgrade, close: live.close };
 }
 
 /**

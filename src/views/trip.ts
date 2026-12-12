@@ -4,7 +4,7 @@ import { tagLabel } from '../data/questions.ts';
 import type { Trip } from '../data/types.ts';
 import { go, link } from '../nav.ts';
 import { plan, progress, tagsOf, type Line } from '../plan.ts';
-import { deleteTrip, items, saveTrip, trip } from '../state.ts';
+import { changeTrip, deleteTrip, items, trip } from '../state.ts';
 import { clear, confirmButton, h, toast } from '../ui/dom.ts';
 
 const HIDE_KEY = 'kofferklar.hidePacked';
@@ -23,9 +23,16 @@ export function setHidePacked(on: boolean): void {
   } catch {}
 }
 
+export function tick(t: Trip, itemId: string, on: boolean): Trip {
+  const checked = { ...t.checked };
+  if (on) checked[itemId] = true;
+  else delete checked[itemId];
+  return { ...t, checked };
+}
+
 /** finish or reopen, delete */
 export function tripActions(t: Trip, noun: string, reopened: () => void): HTMLElement {
-  const toggle = () => void saveTrip({ ...(trip(t.id) || t), done: !t.done }).then(() => (t.done ? reopened() : go('home')));
+  const toggle = () => void changeTrip(t, (x) => ({ ...x, done: !t.done })).then(() => (t.done ? reopened() : go('home')));
   return h(
     'div',
     { class: 'trip-actions' },
@@ -43,9 +50,9 @@ export function tripView(root: HTMLElement, id: string): void {
   const listBox = h('div', { class: 'list' });
   root.append(head, listBox);
 
-  const save = (next: Trip) => {
-    t = next;
-    void saveTrip(next);
+  const save = (change: (t: Trip) => Trip) => {
+    void changeTrip(t, change);
+    t = trip(t.id) || t;
   };
 
   function renderHead(): void {
@@ -90,7 +97,7 @@ export function tripView(root: HTMLElement, id: string): void {
     const actions = h('div', { class: 'row-actions', hidden: true });
     const el = h(
       'li',
-      { class: 'line p' + i.priority + (l.checked ? ' checked' : '') },
+      { class: 'line p' + i.priority + (l.checked ? ' checked' : ''), 'data-id': i.id },
       h(
         'button',
         {
@@ -99,11 +106,8 @@ export function tripView(root: HTMLElement, id: string): void {
           role: 'checkbox',
           'aria-checked': String(l.checked),
           onclick: () => {
-            const checked = { ...t.checked };
-            if (checked[i.id]) delete checked[i.id];
-            else checked[i.id] = true;
-            save({ ...t, checked });
-            l.checked = !!checked[i.id];
+            l.checked = !l.checked;
+            save((x) => tick(x, i.id, l.checked));
             el.classList.toggle('checked', l.checked);
             (el.querySelector('.check') as HTMLElement).setAttribute('aria-checked', String(l.checked));
             renderHead();
@@ -141,7 +145,7 @@ export function tripView(root: HTMLElement, id: string): void {
           type: 'button',
           class: 'ghost',
           onclick: () => {
-            save({ ...t, skipped: { ...t.skipped, [i.id]: true } });
+            save((x) => ({ ...x, skipped: { ...x.skipped, [i.id]: true } }));
             renderAll();
             toast(i.name + ': diesmal nicht nötig', { label: 'Rückgängig', run: () => unskip(i.id) });
           },
@@ -154,9 +158,11 @@ export function tripView(root: HTMLElement, id: string): void {
   }
 
   function unskip(itemId: string): void {
-    const skipped = { ...t.skipped };
-    delete skipped[itemId];
-    save({ ...t, skipped });
+    save((x) => {
+      const skipped = { ...x.skipped };
+      delete skipped[itemId];
+      return { ...x, skipped };
+    });
     renderAll();
   }
 

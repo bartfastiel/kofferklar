@@ -60,6 +60,8 @@ export interface Trip extends Base {
   free?: boolean;
   /** done: the trip is over, it moves down in the list */
   done?: boolean;
+  /** when each tick (item id) and each field (".title" …) last changed, for merging (src/data/merge.ts) */
+  touched?: Record<string, number>;
   created: number;
 }
 

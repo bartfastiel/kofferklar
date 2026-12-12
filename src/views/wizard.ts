@@ -4,7 +4,7 @@ import { KINDS, QUESTIONS, tagLabel, type Question } from '../data/questions.ts'
 import type { Answers } from '../data/types.ts';
 import { go } from '../nav.ts';
 import { defaultTitle, tagsOf } from '../plan.ts';
-import { createTrip, saveTrip, trip } from '../state.ts';
+import { changeTrip, createTrip, trip } from '../state.ts';
 import { chips } from '../ui/chips.ts';
 import { add, clear, h } from '../ui/dom.ts';
 
@@ -126,10 +126,12 @@ export function wizardView(root: HTMLElement, tripId: string): void {
     for (const k of Object.keys(a.pick)) if (!asked.has(k) || !a.pick[k].length) delete a.pick[k];
     const name = title.trim() || defaultTitle(a, tagLabel);
     if (existing) {
-      const t = { ...existing, title: name, answers: a };
-      if (start) t.start = start;
-      else delete t.start;
-      await saveTrip(t);
+      await changeTrip(existing, (x) => {
+        const t = { ...x, title: name, answers: a };
+        if (start) t.start = start;
+        else delete t.start;
+        return t;
+      });
       go('trip', existing.id);
     } else go('trip', await createTrip(name, a, start || undefined));
   }

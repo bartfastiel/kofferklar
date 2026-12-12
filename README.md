@@ -4,6 +4,7 @@ Private Packliste als PWA: Ein paar Fragen zur Reise, und die Liste steht, nach 
 Mengen nach Reisedauer und einer Begründung je Eintrag. Was unterwegs fehlt, merkt sich die App für passende Reisen.
 
 - Oder ganz ohne Fragen: „Leere Liste“ antippen und Einträge eintippen, Enter, nächster Eintrag.
+- Zusammen packen: sehen, wer gerade in der App oder in derselben Liste ist, und Änderungen sofort.
 - Keine Laufzeit-Abhängigkeiten, kein Framework. Vanilla TypeScript, esbuild, Node 24 (`node:sqlite`).
 - Anmeldung nur per Passkey (Einladungslink), offline nutzbar, Abgleich zwischen Geräten.
 - Listenformat zum Importieren: [docs/list-format.md](docs/list-format.md).

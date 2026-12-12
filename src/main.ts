@@ -1,9 +1,11 @@
 // Entry: header, page per route, sync, service worker.
 import type { Trip } from './data/types.ts';
+import { others, startLive, tellPlace, type Person } from './live.ts';
 import { current, link } from './nav.ts';
-import { blankList, item, reload, seedLocal, trip } from './state.ts';
+import { plan } from './plan.ts';
+import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
 import { initSync, onStatus, syncInfo } from './sync.ts';
-import { clear, h } from './ui/dom.ts';
+import { clear, h, toast } from './ui/dom.ts';
 import { homeView } from './views/home.ts';
 import { addView, itemView } from './views/item.ts';
 import { itemsView } from './views/items.ts';
@@ -40,6 +42,16 @@ function back(): string {
   return '#/';
 }
 
+/** someone else who has the app open; filled: in the same list */
+function avatar(p: Person): HTMLElement {
+  const { id } = current();
+  const same = !!id && p.at.indexOf(id) >= 0;
+  const t = p.at.map(trip).find((x) => !!x);
+  const text = p.name + (same ? ' ist gerade auch in dieser Liste' : t ? ` ist gerade in „${t.title}“` : ' ist gerade in der App');
+  const initials = p.name.split(/\s+/).map((w) => Array.from(w)[0] || '').slice(0, 2).join('').toUpperCase();
+  return h('button', { type: 'button', class: 'avatar' + (same ? ' same' : ''), title: text, 'aria-label': text, onclick: () => toast(text) }, h('span', null, initials));
+}
+
 function header(): void {
   const { route } = current();
   clear(top);
@@ -53,6 +65,11 @@ function header(): void {
     if (open) top.appendChild(listTitle(trip(open.id) || open));
     else top.appendChild(h(route === 'trip' ? 'h1' : 'span', { class: 'title' }, title()));
   }
+  const { id } = current();
+  const same = (p: Person) => Number(!!id && p.at.indexOf(id) >= 0);
+  const people = others().slice().sort((a, b) => same(b) - same(a));
+  for (const p of people.slice(0, 3)) top.appendChild(avatar(p));
+  if (people.length > 3) top.appendChild(h('span', { class: 'muted' }, '+' + (people.length - 3)));
   top.appendChild(h('span', { class: 'sync-dot' + (live ? ' ok' : ''), title: label, role: 'img', 'aria-label': label }));
   top.appendChild(h('a', { class: 'icon-btn', href: link('settings'), 'aria-label': 'Einstellungen' }, '⚙'));
 }
@@ -73,33 +90,74 @@ function show(): void {
   else if (place.route === 'settings') settingsView(main);
   else homeView(main);
   window.scrollTo(0, 0);
+  tellPlace();
 }
 
-// after a sync: redraw overviews only, never in the middle of the configurator or a form (and never while typing)
-const refresh = () =>
-  void reload().then(() => {
-    const { route } = current();
-    // a blank list redraws its entries only: the field keeps its focus and what is typed
-    if (open && (route === 'list' || trip(open.id))) return void (main.querySelector('.row-actions:not([hidden])') || redrawList());
-    const a = document.activeElement;
-    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
-    if ((route === 'home' || route === 'items' || route === 'trip') && !typing) {
-      const y = window.scrollY;
-      show();
-      window.scrollTo(0, y);
-    }
-  });
+/** the lines of the list on screen, to show what someone else has just changed */
+function lines(): Map<string, string> {
+  const t = current().route === 'trip' ? trip(current().id) : undefined;
+  const out = new Map<string, string>();
+  if (t) for (const s of plan(items(), t)) for (const l of s.lines) if (!l.skipped) out.set(l.item.id, l.item.name + (l.checked ? '\n1' : ''));
+  return out;
+}
 
-// not while the name of a list is being typed
-onStatus(() => {
+let pressed = false;
+window.addEventListener('pointerdown', () => (pressed = true), true);
+for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => window.setTimeout(() => (pressed = false), 50), true);
+
+/** redrawing now would swallow a tap, a word being typed or an open row */
+function busy(): boolean {
+  const a = document.activeElement;
+  const typing = !!a && a.matches('input:not(.entry, .title, [type=checkbox]), textarea, select');
+  return pressed || typing || !!main.querySelector('.row-actions:not([hidden])');
+}
+
+let later = 0;
+/** after a sync or when someone comes or goes: overviews and lists only, never the configurator or a form */
+function redraw(before: Map<string, string>): void {
+  clearTimeout(later);
+  const { route } = current();
+  const gone = open && route === 'trip' && !trip(open.id);
+  if (route !== 'home' && route !== 'items' && route !== 'trip') return;
+  if (busy()) return void (later = window.setTimeout(() => redraw(before), 500));
+  const y = window.scrollY;
+  // a blank list redraws its entries only: the field keeps its focus and what is typed
+  if (open && !gone) {
+    redrawList();
+    quietHeader();
+  } else show();
+  window.scrollTo(0, y);
+  const after = lines();
+  main.querySelectorAll<HTMLElement>('[data-id]').forEach((el) => {
+    const id = el.dataset.id as string;
+    if (before.size && after.has(id) && before.get(id) !== after.get(id)) el.classList.add('fresh');
+  });
+}
+
+const refresh = () => {
+  const before = lines();
+  void reload().then(() => redraw(before));
+};
+
+/** not while the name of a list is being typed */
+function quietHeader(): void {
   if (!top.querySelector('input:focus')) header();
-});
+}
+onStatus(quietHeader);
+// catch up once the name is done; not at once, or a tap on a button in the header would miss
+top.addEventListener('focusout', () => window.setTimeout(quietHeader, 300));
 window.addEventListener('hashchange', show);
 
 initSync(refresh)
   .then(() => seedLocal())
   .then(() => reload())
   .then(show)
+  .then(() =>
+    startLive(() => {
+      quietHeader();
+      if (current().route === 'home') redraw(new Map());
+    }),
+  )
   .catch((err) => {
     main.textContent = 'Der lokale Speicher ist nicht verfügbar (privates Fenster?): ' + String(err && err.message ? err.message : err);
   });

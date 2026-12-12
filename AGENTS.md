@@ -36,15 +36,22 @@ src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
 src/views/              wizard (Konfigurator), trip (Packliste), list (leere Liste, Trip mit free: nur Eigenes, keine Vorschläge), item (Etwas fehlt / Bearbeiten), items, home, settings
-server/                 app.ts (Anmeldung, Sitzungen, Abgleich), db.ts, seed.ts, cli.ts
+src/live.ts             Verbindung zu server/live.ts (WebSocket /api/ws): wer ist da, in welcher Liste; Anstoß zum Abgleich
+src/data/merge.ts       führt zwei Fassungen einer Reise zusammen (Server und Geräte), je Haken und Feld gilt das Spätere
+server/                 app.ts (Anmeldung, Sitzungen, Abgleich), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
 ```
 
 Optional: Anmeldung über ein Portal (`server/portal.ts`, Routen `/api/portal/start` und `/callback`), nur aktiv, wenn
 `PORTAL_URL`, `PORTAL_TOKEN_URL` und `PORTAL_CLIENT_ID` gesetzt sind. Beim ersten Mal bestätigt der eigene Passkey die
 Verknüpfung; solche Sitzungen enden nach 12 Stunden. Die eigene Anmeldung bleibt unverändert.
 
+Über den WebSocket laufen keine Inhalte, nur Anwesenheit und „es gibt Neues“; Daten kommen immer über `/api/records`.
+Push (`server/push.ts`, nur mit `NTFY_URL` und `NTFY_TOKEN`): leise, gebündelt, nur wenn jemand anderes etwas ergänzt und
+kein Besitzer die App offen hat. Mehr soll nicht aufs Handy.
+
 ## Regeln
 
+- Reisen nur über `changeTrip` ändern, nie einen gemerkten Stand speichern: Sonst gehen Haken anderer verloren.
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.
 - Nur relative Pfade in der App; Navigation über den Hash (`src/nav.ts`). CSP ohne `unsafe-inline`: keine `style`-Attribute.
 - Keine Browser-Dialoge. Löschen ist zweistufig (`confirmButton`), Rückgängig über den Toast.

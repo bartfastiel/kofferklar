@@ -2,6 +2,7 @@
 import { parseList, seedId } from './data/listformat.ts';
 import { SEED } from './data/seed.ts';
 import { allRaw, loadAll, newId, put, remove, type DataSet } from './data/store.ts';
+import { stamp } from './data/merge.ts';
 import type { Answers, Item, Trip } from './data/types.ts';
 import { currentMode } from './sync.ts';
 
@@ -60,7 +61,14 @@ export async function addToList(t: Trip, names: string[]): Promise<void> {
   await reload();
 }
 
-export async function saveTrip(t: Trip): Promise<void> {
+/**
+ * Changes a trip, always starting from its latest version – someone else may have changed it since the page was drawn.
+ * In memory at once, so a second tap builds on the first one even before that is stored.
+ */
+export async function changeTrip(start: Trip, change: (t: Trip) => Trip): Promise<void> {
+  const before = trip(start.id);
+  const t = before ? stamp(before, change(before), Date.now()) : change(start);
+  data.trips = data.trips.map((x) => (x.id === t.id ? t : x));
   await put([{ store: 'trips', value: t }]);
   await reload();
 }
