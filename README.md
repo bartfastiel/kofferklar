@@ -1,7 +1,7 @@
 # Kofferklar
 
-Private Packliste als PWA: Ein paar Fragen zur Reise, und die Liste steht, nach Kategorien und Priorität sortiert, mit
-Mengen nach Reisedauer und einer Begründung je Eintrag. Was unterwegs fehlt, merkt sich die App für passende Reisen.
+Private Packliste als PWA: lostippen und fertige Standardsets antippen (Übernachtung, Angeln, Flugzeug …), oder ein paar
+Fragen zur Reise beantworten, und die Liste steht, nach Kategorien und Priorität sortiert, mit Mengen nach Reisedauer. Was unterwegs fehlt, merkt sich die App für passende Reisen.
 
 - Oder ganz ohne Fragen: „Leere Liste“ antippen und Einträge eintippen, Enter, nächster Eintrag.
 - Zusammen packen: sehen, wer gerade in der App oder in derselben Liste ist, und Änderungen sofort.

@@ -4,7 +4,7 @@
 import { CATEGORIES, tagGroups, tagLabel } from '../data/questions.ts';
 import type { Item, Priority, Quantity } from '../data/types.ts';
 import { go, link } from '../nav.ts';
-import { byCategory, matches, tagsOf } from '../plan.ts';
+import { byCategory, fold, matches, tagsOf } from '../plan.ts';
 import { changeTrip, deleteItem, item, items, newItem, saveItem, trip } from '../state.ts';
 import { chips, describeWhen } from '../ui/chips.ts';
 import { clear, confirmButton, h, segmented, toast } from '../ui/dom.ts';
@@ -221,7 +221,7 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
   const back = params.get('trip') ? link('trip', params.get('trip') as string) : link('items');
   const existing = id ? item(id) : undefined;
   if (id && !existing) return void root.appendChild(h('p', { class: 'empty' }, 'Diesen Gegenstand gibt es nicht mehr.'));
-  const it: Item = existing ? JSON.parse(JSON.stringify(existing)) : newItem({ name: '', category: 'Sonstiges', priority: 2, when: [], unless: [] });
+  let it: Item = existing ? JSON.parse(JSON.stringify(existing)) : newItem({ name: '', category: 'Sonstiges', priority: 2, when: [], unless: [] });
   const status = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const whenBox = h('div', { class: 'when' });
 
@@ -268,6 +268,12 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
     if (!it.name) return void (status.textContent = 'Bitte einen Namen eingeben.');
     if (!it.qty) delete it.qty;
     if (!it.note) delete it.note;
+    // remembered from a list: the collection gets a copy, the entry stays where it is (whatever sets the list has)
+    const from = existing && existing.trip && !it.trip ? trip(existing.trip) : undefined;
+    if (from && from.free) {
+      if (items().some((i) => !i.trip && fold(i.name) === fold(it.name))) return void (status.textContent = `„${it.name}“ gibt es in der Sammlung schon.`);
+      it = newItem(it);
+    }
     await saveItem(it);
     location.hash = back;
     toast('Gespeichert: ' + it.name);

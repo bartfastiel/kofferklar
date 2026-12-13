@@ -1,6 +1,9 @@
 // From the configurator's answers to the packing list: tags of a trip, which items apply, how many and why. No DOM.
-import { CATEGORIES, QUESTIONS } from './data/questions.ts';
+import { BASE, CATEGORIES, QUESTIONS } from './data/questions.ts';
 import type { Answers, Item, Quantity, Trip } from './data/types.ts';
+
+/** names are the same regardless of case */
+export const fold = (s: string): string => s.trim().toLowerCase();
 
 export function tagsOf(a: Answers): Set<string> {
   const t = new Set<string>();
@@ -55,8 +58,11 @@ export const byCategory = (a: string, b: string): number => categoryRank(a) - ca
 export function plan(items: Item[], trip: Trip): Section[] {
   const tags = tagsOf(trip.answers);
   const lines: Line[] = [];
+  // a free list has the things for every trip only with their set, and what was typed into it does not come up twice
+  const base = !trip.free || (trip.answers.pick.base || []).indexOf(BASE.tag) >= 0;
+  const typed = new Set(trip.free ? items.filter((i) => i.trip === trip.id).map((i) => fold(i.name)) : []);
   for (const item of items) {
-    if ((item.trip || trip.free) && item.trip !== trip.id) continue;
+    if (item.trip ? item.trip !== trip.id : (!base && !item.when.length) || typed.has(fold(item.name))) continue;
     const reason = item.trip ? [] : matches(item, tags);
     if (!reason) continue;
     lines.push({ item, qty: count(item.qty, trip.answers.nights), reason, checked: !!trip.checked[item.id], skipped: !!trip.skipped[item.id] });

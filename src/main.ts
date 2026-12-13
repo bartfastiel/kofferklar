@@ -1,7 +1,7 @@
 // Entry: header, page per route, sync, service worker.
 import type { Trip } from './data/types.ts';
 import { others, startLive, tellPlace, type Person } from './live.ts';
-import { current, link } from './nav.ts';
+import { current, lastTrip, link, rememberTrip } from './nav.ts';
 import { plan } from './plan.ts';
 import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
 import { initSync, onStatus, syncInfo } from './sync.ts';
@@ -78,6 +78,7 @@ function show(): void {
   const place = current();
   const t = place.route === 'trip' ? trip(place.id) : undefined;
   open = place.route === 'list' ? blankList() : t && t.free ? t : undefined;
+  if (t) rememberTrip(t.id);
   clear(main);
   header();
   document.body.dataset.route = place.route;
@@ -99,6 +100,14 @@ function lines(): Map<string, string> {
   const out = new Map<string, string>();
   if (t) for (const s of plan(items(), t)) for (const l of s.lines) if (!l.skipped) out.set(l.item.id, l.item.name + (l.checked ? '\n1' : ''));
   return out;
+}
+
+/** opened without an address (from the home screen): straight to the list opened last, with the overview behind it */
+function openLast(): void {
+  const t = location.hash ? undefined : trip(lastTrip());
+  if (!t || t.done) return;
+  history.replaceState(null, '', '#/');
+  history.pushState(null, '', link('trip', t.id));
 }
 
 let pressed = false;
@@ -151,6 +160,7 @@ window.addEventListener('hashchange', show);
 initSync(refresh)
   .then(() => seedLocal())
   .then(() => reload())
+  .then(openLast)
   .then(show)
   .then(() =>
     startLive(() => {

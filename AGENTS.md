@@ -1,6 +1,7 @@
 # Kofferklar – Hinweise für Agenten
 
-Daniels private Packliste als PWA (nicht uCORE; uCORE-Regeln gelten hier nicht). Ein Konfigurator fragt nach der Reise
+Daniels private Packliste als PWA (nicht uCORE; uCORE-Regeln gelten hier nicht). Start ist immer eine Liste zum Tippen;
+„Standardsets“ ergänzen per Antippen fertige Einträge. Daneben gibt es den Konfigurator: Er fragt nach der Reise
 (Urlaub, Dienstreise, Besuch, Ausflug; Nächte; Anreise; Ziel; Wetter; Vorhaben; Unterkunft; Mitreisende) und baut daraus
 die Packliste. Lieber zu viele Einträge als zu wenige, dafür nach Priorität sortiert. Was unterwegs fehlt, trägt Daniel
 über „Etwas fehlt?“ nach, und es kommt künftig bei passenden Reisen dazu. Leitlinie: **klein und einfach**, keine
@@ -35,7 +36,7 @@ src/data/types.ts       Item (when: Gruppen von Tags, ODER über Gruppen, UND in
 src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal in eine leere Datenbank (server/seed.ts)
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
-src/views/              wizard (Konfigurator), trip (Packliste), list (leere Liste, Trip mit free: nur Eigenes, keine Vorschläge), item (Etwas fehlt / Bearbeiten), items, home, settings
+src/views/              wizard (Konfigurator), trip (Packliste), list (Startansicht, Trip mit free: Getipptes plus gewählte Standardsets), sets (Auswahl der Standardsets), item (Etwas fehlt / Bearbeiten), items, home, settings
 src/live.ts             Verbindung zu server/live.ts (WebSocket /api/ws): wer ist da, in welcher Liste; Anstoß zum Abgleich
 src/data/merge.ts       führt zwei Fassungen einer Reise zusammen (Server und Geräte), je Haken und Feld gilt das Spätere
 server/                 app.ts (Anmeldung, Sitzungen, Abgleich), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
