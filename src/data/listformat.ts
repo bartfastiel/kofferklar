@@ -77,11 +77,14 @@ export function parseList(text: string): ParseResult {
     if (q === null) return void errors.push(at + 'Menge nicht verstanden: ' + qty);
     const item: ParsedItem = { name, category, priority: p, when: groups, unless: not };
     if (q) item.qty = q;
-    if (note.join('|').trim()) item.note = note.join('|').trim();
+    if (note.join('')) item.note = note.join(' | ');
     items.push(item);
   });
   return { items, errors };
 }
+
+/** one line stays one line: notes may have several */
+const flat = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 
 export function formatList(items: ParsedItem[]): string {
   const out: string[] = [];
@@ -89,10 +92,10 @@ export function formatList(items: ParsedItem[]): string {
   for (const it of items) {
     if (it.category !== category) {
       if (out.length) out.push('');
-      out.push('# ' + it.category);
+      out.push('# ' + flat(it.category));
       category = it.category;
     }
-    const fields = [it.name, String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), it.note || ''];
+    const fields = [flat(it.name).replace(/\|/g, '/'), String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), flat(it.note || '')];
     while (fields.length > 1 && !fields[fields.length - 1]) fields.pop();
     out.push(fields.join(' | '));
   }

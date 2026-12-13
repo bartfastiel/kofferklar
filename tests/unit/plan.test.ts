@@ -95,3 +95,10 @@ test('default title', () => {
   assert.equal(defaultTitle({ kind: 'urlaub', nights: 7, pick: { activities: ['angeln', 'wandern'] } }, tagLabel), 'Urlaub · 7 Nächte · Angeln, Wandern');
   assert.equal(defaultTitle({ kind: 'dienstreise', nights: 0, pick: { dest: ['eu'] } }, tagLabel), 'Dienstreise · ohne Übernachtung · EU-Ausland');
 });
+
+test('the list format: line breaks and bars in names and notes do not become items of their own', () => {
+  const odd = { name: 'Kabel | USB', category: 'Elektronik\nneu', priority: 2 as const, when: [], unless: [], note: 'lang\n# kurz\r\nrot | blau' };
+  const r = parseList(formatList([odd]));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.items, [{ name: 'Kabel / USB', category: 'Elektronik neu', priority: 2, when: [], unless: [], note: 'lang # kurz rot | blau' }]);
+});
