@@ -97,6 +97,9 @@ export const QUESTIONS: Question[] = [
   },
 ];
 
+/** the standard set (src/views/sets.ts) with everything that is needed on every trip; kept in `answers.pick.base` */
+export const BASE: Option = { tag: 'immer', label: 'Grundausstattung', hint: 'für jede Reise' };
+
 /** tags derived from the answers, not chosen directly */
 export const DERIVED: Option[] = [
   { tag: 'nacht', label: 'Übernachtung' },

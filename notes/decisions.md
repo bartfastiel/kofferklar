@@ -32,3 +32,14 @@
 - **Push sparsam**: nur neue Einträge anderer, gebündelt, leise, und nur wenn die App zu ist. Haken nie.
 - **Beerenton statt Grün** (Daniel): Das Symbol war kaum von Anzeigenbuch zu unterscheiden. Grün und Blau sind in
   Daniels Apps vergeben, Orange läge zu nah an den Warnfarben.
+
+## 2026-12-13 – Liste zuerst
+
+- **Neue Listen starten immer in der Listenansicht** (Daniel: „besser“). Der Konfigurator bleibt als unauffälliger Link
+  in der Übersicht und für bestehende Reisen.
+- **Standardsets per Button** (Daniel): Ein Set ist ein Merkmal des Konfigurators, dazu „Grundausstattung“ für alles, was
+  immer gilt. Gespeichert wird nur die Auswahl (`answers`), keine Kopien: So gelten Ausnahmen, Mengen und Gelerntes auch
+  hier, und ein Set lässt sich mit einem Tipp wieder herausnehmen.
+- **„Für Sets merken“** legt eine Kopie in die Sammlung; der getippte Eintrag bleibt in der Liste. Bei gleichem Namen
+  zeigt die Liste nur den getippten.
+- **Die App öffnet die zuletzt geöffnete Liste** (Daniel), je Gerät gemerkt. Abgeschlossene und gelöschte nicht.

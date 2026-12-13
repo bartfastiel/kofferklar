@@ -175,6 +175,13 @@ button.invite { flex: 0 0 auto; font-size: 16px; padding: 8px 16px; }
 .list-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; }
 .list-status .progress-text { margin: 0; }
 .row-actions input { flex: 2 1 0; min-width: 0; }
+.row-actions.own { flex-wrap: wrap; }
+.row-actions.own input { flex: 1 0 100%; }
+/* standard sets */
+.sets-open { margin: 10px 0; }
+.sets-open span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sets { padding-top: 10px; }
+.sets-done { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); min-height: 52px; margin-top: 24px; }
 .add { margin-top: 20px; min-height: 52px; }
 .skipped { margin-top: 12px; }
 .skipped > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }

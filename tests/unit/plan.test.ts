@@ -40,6 +40,15 @@ test('a blank list has only its own entries, not even the things for every trip'
   assert.deepEqual(plan([...items, own, { ...own, id: 'y', trip: 't2' }], t).flatMap((s) => s.lines.map((l) => l.item.name)), ['Geschenk']);
 });
 
+test('a list with standard sets: only what the sets bring, the things for every trip with their own set, typed names once', () => {
+  const own: Item = { id: 'x', name: 'köder', category: 'Sonstiges', priority: 2, when: [], unless: [], trip: 't1', created: 0 };
+  const list = (pick: Record<string, string[]>) => plan([...items, own], trip({ kind: '', nights: 0, pick }, { free: true })).flatMap((s) => s.lines.map((l) => l.item.name));
+  const fishing = list({ activities: ['angeln'] });
+  assert.ok(fishing.includes('Haken') && fishing.includes('köder'));
+  for (const x of ['Köder', 'Handy', 'Zahnbürste']) assert.ok(!fishing.includes(x), x);
+  assert.ok(list({ base: ['immer'] }).includes('Handy'));
+});
+
 test('a day of fishing: gear, licence, no toothbrush', () => {
   const n = names(trip({ kind: 'ausflug', nights: 0, pick: { travel: ['auto'], activities: ['angeln'] } }));
   for (const x of ['Köder', 'Haken', 'Angelruten', 'Rollen', 'Knüppel (Fischtöter)', 'Abhakmatte', 'Zange', 'Leatherman', 'Gummistiefel', 'Fischereischein', 'Sturmfeuerzeug']) assert.ok(n.includes(x), x);

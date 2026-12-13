@@ -23,7 +23,7 @@ test('one tap, type, Enter, type on', async ({ browser }) => {
   const before = ids();
 
   // opened by mistake: nothing is left behind
-  await page.getByRole('link', { name: '+ Leere Liste' }).tap();
+  await page.getByRole('link', { name: '+ Neue Liste' }).tap();
   const entry = page.getByLabel('Neuer Eintrag');
   await expect(entry).toBeFocused();
   await page.screenshot({ path: shots + 'list-empty.png' });
@@ -32,7 +32,7 @@ test('one tap, type, Enter, type on', async ({ browser }) => {
   await page.screenshot({ path: shots + 'list-home.png' });
 
   // one tap, then the keyboard only – no waiting between the entries
-  await page.getByRole('link', { name: '+ Leere Liste' }).tap();
+  await page.getByRole('link', { name: '+ Neue Liste' }).tap();
   await expect(entry).toBeFocused();
   await page.keyboard.type('Geschenk\nLadekabel\nKuchenform\n');
   await expect(page.locator('.line')).toHaveCount(3);
@@ -116,7 +116,7 @@ test('one tap, type, Enter, type on', async ({ browser }) => {
   // field has the focus
   const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false, storageState: await context.storageState() });
   const pc = await desk.newPage();
-  await pc.goto(BASE + '/');
+  await pc.goto(BASE + '/#/');
   await pc.getByRole('link', { name: /Bruder/ }).click();
   await expect(pc.getByLabel('Neuer Eintrag')).toBeFocused();
   await pc.keyboard.type('Vom PC\n');
@@ -142,6 +142,100 @@ test('one tap, type, Enter, type on', async ({ browser }) => {
   await page.getByRole('button', { name: 'Wirklich löschen?' }).tap();
   await expect(page.getByRole('link', { name: /Bruder/ })).toHaveCount(0);
   await expect.poll(ids, { timeout: 10000 }).toEqual(before);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('standard sets by button; the app opens with the last list', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 892 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
+  await page.goto(cli('invite', '--name', 'Sets').split('\n')[0]);
+  await page.getByRole('button', { name: 'Passkey einrichten' }).tap();
+  await page.waitForURL(BASE + '/');
+  // a first sync, so the collection is there
+  await expect(page.getByRole('link', { name: /Alle Gegenstände \(1\d\d\)/ })).toBeVisible();
+  await page.getByRole('link', { name: '+ Neue Liste' }).tap();
+  const row = (name: string) => page.locator('.line').filter({ has: page.getByText(name, { exact: true }) });
+
+  // on a list without any entry: two quick taps on the stepper both count
+  await page.getByRole('button', { name: '+ Standardsets' }).tap();
+  const more = page.getByRole('button', { name: 'Eine Nacht mehr' });
+  await more.tap();
+  await more.tap();
+  await expect(page.locator('.nights-value')).toHaveText('2 Nächte');
+  await page.getByRole('button', { name: 'Angeln', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Deutschland' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412);
+  await page.screenshot({ path: shots + 'sets.png', fullPage: true });
+  await page.getByRole('button', { name: /^Fertig · \d+ Einträge/ }).tap();
+  await expect(row('Zahnbürste')).toBeVisible();
+  await expect(row('Socken').locator('.qty')).toHaveText(' × 4');
+  await expect(row('Sturmfeuerzeug')).toBeVisible();
+  // the things for every trip only with their own set
+  await expect(row('Personalausweis')).toHaveCount(0);
+
+  // sets combine, and can be taken off again
+  await page.getByRole('button', { name: /^Standardsets: 2 Nächte, Angeln/ }).tap();
+  await page.getByRole('button', { name: /Grundausstattung/ }).tap();
+  await page.getByRole('button', { name: 'Flugzeug' }).tap();
+  await page.getByRole('button', { name: /^Fertig/ }).tap();
+  await expect(row('Personalausweis')).toBeVisible();
+  await expect(row('Sturmfeuerzeug')).toHaveCount(0);
+  await expect(row('Feuerzeug')).toBeVisible();
+
+  // typed entries on top; what a set brought along is not added twice
+  const entry = page.getByLabel('Neuer Eintrag');
+  await entry.tap();
+  await page.keyboard.type('Echolot\nzahnbürste\n');
+  await expect(page.getByText('„zahnbürste“ steht schon drauf.')).toBeVisible();
+  expect((await names(page))[0]).toBe('Echolot');
+  await page.screenshot({ path: shots + 'sets-list.png' });
+
+  // take one off; typing it brings it back
+  await page.getByRole('button', { name: 'Ändern: Wathose' }).tap();
+  await page.getByRole('button', { name: 'Entfernen' }).locator('visible=true').tap();
+  await expect(row('Wathose')).toHaveCount(0);
+  await entry.fill('Wathose');
+  await page.keyboard.press('Enter');
+  await expect(row('Wathose')).toHaveCount(1);
+
+  // remember a typed entry for the set „Angeln“; it stays on this list, once
+  await page.getByRole('button', { name: 'Ändern: Echolot' }).tap();
+  await page.screenshot({ path: shots + 'sets-row.png' });
+  await page.getByRole('link', { name: 'Für Sets merken' }).locator('visible=true').tap();
+  await page.getByRole('button', { name: 'Künftig auch bei anderen Reisen' }).tap();
+  await page.getByText('+ Bedingung hinzufügen').tap();
+  await page.locator('.when > details').first().getByRole('button', { name: 'Angeln', exact: true }).tap();
+  await page.getByRole('button', { name: 'Hinzufügen' }).tap();
+  await page.getByRole('button', { name: 'Speichern' }).tap();
+  await expect(row('Echolot')).toHaveCount(1);
+  await expect.poll(() => cli('items'), { timeout: 10000 }).toContain('Echolot | 2 | angeln');
+  await page.getByLabel('Name der Liste').fill('Angeltour');
+  await page.keyboard.press('Enter');
+
+  await expect.poll(() => cli('trips'), { timeout: 10000 }).toContain('Angeltour');
+
+  // opening the app: the last list, and the overview one step back
+  await page.goto('about:blank');
+  await page.goto(BASE + '/');
+  await expect(page.getByLabel('Name der Liste')).toHaveValue('Angeltour');
+  await page.getByRole('link', { name: 'Zurück' }).tap();
+  await expect(page.getByRole('link', { name: '+ Neue Liste' })).toBeVisible();
+  await page.screenshot({ path: shots + 'sets-home.png' });
+
+  // a deleted or finished list does not open again
+  await page.getByRole('link', { name: /Angeltour/ }).tap();
+  await page.getByRole('button', { name: 'Liste löschen' }).tap();
+  await page.getByRole('button', { name: 'Wirklich löschen?' }).tap();
+  await expect(page.getByRole('link', { name: '+ Neue Liste' })).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto(BASE + '/');
+  await expect(page.getByRole('link', { name: '+ Neue Liste' })).toBeVisible();
   expect(errors).toEqual([]);
   await context.close();
 });

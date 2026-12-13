@@ -56,7 +56,7 @@ export interface Trip extends Base {
   skipped: Record<string, true>;
   /** first day of the trip (YYYY-MM-DD), optional */
   start?: string;
-  /** a blank list: only what was typed into it, nothing is suggested */
+  /** a list without the configurator: what was typed into it plus the standard sets chosen for it (`answers`) */
   free?: boolean;
   /** done: the trip is over, it moves down in the list */
   done?: boolean;
