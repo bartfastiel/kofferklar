@@ -1,18 +1,7 @@
 // What the sync does to the page on screen: the own change coming back from the server must not rebuild anything, and a
 // change made elsewhere must not take away the focus, an open menu or an open section.
 import { expect, test, type Page } from '@playwright/test';
-import { BASE, errorsOf, signUp } from './helpers.ts';
-
-/** a trip with all the usual suggestions, opened */
-async function newTrip(page: Page, title: string): Promise<void> {
-  await page.goto(BASE + '/#/neu');
-  await page.getByRole('radio', { name: 'Urlaub' }).click();
-  await page.getByRole('button', { name: '3', exact: true }).click();
-  while (!(await page.getByLabel('Name der Reise').isVisible())) await page.getByRole('button', { name: 'Weiter' }).click();
-  await page.getByLabel('Name der Reise').fill(title);
-  await page.getByRole('button', { name: 'Packliste zeigen' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-}
+import { BASE, errorsOf, newTrip, signUp } from './helpers.ts';
 
 const mark = (page: Page) => page.evaluate(() => document.querySelectorAll('.line, .top > *').forEach((el) => ((el as HTMLElement & { mine?: boolean }).mine = true)));
 /** how many elements on screen have been replaced since mark() */

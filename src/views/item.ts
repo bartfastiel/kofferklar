@@ -3,6 +3,7 @@
 // offered, so „Sturmfeuerzeug“ on a fishing trip becomes „bei Angeln“.
 import { CATEGORIES, tagGroups, tagLabel } from '../data/questions.ts';
 import type { Item, Priority, Quantity } from '../data/types.ts';
+import { foldName, knownItem, learn } from '../learn.ts';
 import { go, link } from '../nav.ts';
 import { byCategory, matches, tagsOf } from '../plan.ts';
 import { changeTrip, deleteItem, item, items, newItem, saveItem, trip } from '../state.ts';
@@ -101,14 +102,35 @@ export function addView(root: HTMLElement, tripId: string): void {
   const tripTags = Array.from(tags);
   const acts = t.answers.pick.activities || [];
   let name = '';
-  let category = 'Sonstiges';
-  let priority: Priority = 2;
+  // undefined until chosen by hand: a known item keeps what it has
+  let category: string | undefined;
+  let priority: Priority | undefined;
+  let busy = false;
   let mode: 'match' | 'always' | 'once' = 'match';
   let group: string[] = acts.length === 1 ? acts.slice() : [];
   let unless: string[] = [];
   let qty: Quantity | undefined;
   const status = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const modeBox = h('div');
+
+  const known = () => knownItem(items(), name);
+  const prioBox = h('div');
+  const renderKnown = () => {
+    const k = known();
+    if (category === undefined) catInput.value = k ? k.category : 'Sonstiges';
+    clear(prioBox);
+    prioBox.append(segmented('Priorität', PRIOS, String(priority || (k ? k.priority : 2)), (v) => (priority = Number(v || 2) as Priority), false));
+    status.textContent = knownText(k);
+  };
+  function knownText(k: Item | undefined): string {
+    const now = trip(tripId) || t!;
+    const own = items().some((i) => i.trip === tripId && foldName(i.name) === foldName(name));
+    if (k && matches(k, tags)) return `„${k.name}“ steht schon auf dieser Liste${now.skipped[k.id] ? ', unter „Diesmal nicht nötig“. Speichern nimmt es wieder auf' : ''}.`;
+    if (own) return mode === 'once' ? `„${name.trim()}“ steht schon auf dieser Liste.` : `„${name.trim()}“ war bisher nur für diese Reise notiert. Speichern merkt es sich für künftige.`;
+    if (!k) return '';
+    const then = mode === 'once' ? 'setzt es nur diesmal auf die Liste' : mode === 'always' ? 'schlägt es künftig bei jeder Reise vor' : 'ergänzt die gewählten Merkmale';
+    return `„${k.name}“ kennt Kofferklar schon (${describeWhen(k)}). Speichern ${then}.`;
+  }
 
   const nameInput = h('input', {
     type: 'text',
@@ -118,18 +140,12 @@ export function addView(root: HTMLElement, tripId: string): void {
     autocomplete: 'off',
     oninput: (e: Event) => {
       name = (e.target as HTMLInputElement).value;
-      const known = items().find((i) => !i.trip && i.name.toLowerCase() === name.trim().toLowerCase());
-      if (known) {
-        category = known.category;
-        catInput.value = known.category;
-        status.textContent = matches(known, tags)
-          ? `„${known.name}“ steht schon auf dieser Liste.`
-          : `„${known.name}“ kennt Kofferklar schon (${describeWhen(known)}). Speichern ergänzt die gewählten Merkmale.`;
-      } else status.textContent = '';
+      renderKnown();
     },
   });
-  const catField = categoryField(category, (v) => (category = v));
+  const catField = categoryField('Sonstiges', (v) => (category = v));
   const catInput = catField.querySelector('input') as HTMLInputElement;
+  renderKnown();
 
   const renderMode = () => {
     clear(modeBox);
@@ -152,26 +168,22 @@ export function addView(root: HTMLElement, tripId: string): void {
     const n = name.trim();
     if (!n) return void (status.textContent = 'Bitte einen Namen eingeben.'), nameInput.focus();
     if (mode === 'match' && !group.length) return void (status.textContent = 'Bitte mindestens ein Merkmal antippen – oder „Bei jeder Reise“ wählen.');
-    const when = mode === 'match' ? [group] : [];
-    const known = mode === 'once' ? undefined : items().find((i) => !i.trip && i.name.toLowerCase() === n.toLowerCase());
-    let saved: Item;
-    if (known) {
-      const already = known.when.some((g) => g.length === when[0]?.length && g.every((x) => when[0].indexOf(x) >= 0));
-      saved = {
-        ...known,
-        when: mode === 'always' ? [] : known.when.length === 0 || already ? known.when : known.when.concat(when),
-        unless: known.unless.filter((u) => !tags.has(u)).concat(unless.filter((u) => known.unless.indexOf(u) < 0)),
-      };
-    } else {
-      saved = newItem({ name: n, category: category.trim() || 'Sonstiges', priority, when, unless: mode === 'match' ? unless : [], ...(qty ? { qty } : {}), ...(mode === 'once' ? { trip: t!.id } : {}) });
-    }
-    await saveItem(saved);
+    if (busy) return;
+    busy = true;
+    const { item: saved, replaces } = learn(items(), t!, { name: n, mode, group, unless, category, priority, qty }, newItem);
+    if (items().indexOf(saved) < 0) await saveItem(saved);
     // what is added on the spot was usually just packed – or is still missing: leave it open
     await changeTrip(t!, (x) => {
       const skipped = { ...x.skipped };
+      const checked = { ...x.checked };
       delete skipped[saved.id];
-      return { ...x, skipped };
+      if (replaces && checked[replaces.id]) {
+        delete checked[replaces.id];
+        checked[saved.id] = true;
+      }
+      return { ...x, skipped, checked };
     });
+    if (replaces) await deleteItem(replaces.id);
     go('trip', t!.id);
     toast(mode === 'once' ? `${n}: nur für diese Reise` : `Gemerkt: ${n} – ${describeWhen(saved)}`);
   }
@@ -188,7 +200,7 @@ export function addView(root: HTMLElement, tripId: string): void {
       },
       h('label', { class: 'field' }, 'Gegenstand', nameInput, h('datalist', { id: 'known' }, items().filter((i) => !i.trip).map((i) => h('option', { value: i.name })))),
       catField,
-      h('div', { class: 'field' }, h('span', null, 'Wie wichtig?'), segmented('Priorität', PRIOS, String(priority), (v) => (priority = Number(v || 2) as Priority), false)),
+      h('div', { class: 'field' }, h('span', null, 'Wie wichtig?'), prioBox),
       h(
         'div',
         { class: 'field' },
@@ -204,6 +216,7 @@ export function addView(root: HTMLElement, tripId: string): void {
           (v) => {
             mode = (v || 'match') as typeof mode;
             renderMode();
+            renderKnown();
           },
           false,
         ),
@@ -266,6 +279,13 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
     it.name = it.name.trim();
     it.category = it.category.trim() || 'Sonstiges';
     if (!it.name) return void (status.textContent = 'Bitte einen Namen eingeben.');
+    // a second item of the same name would come up twice on every list
+    const twin = it.trip ? undefined : knownItem(items(), it.name, it.id);
+    if (twin && (!existing || existing.trip || foldName(existing.name) !== foldName(it.name))) {
+      clear(status);
+      status.append(`„${twin.name}“ gibt es schon (${describeWhen(twin)}). `, h('a', { href: link('item', twin.id) }, 'Öffnen'));
+      return;
+    }
     if (!it.qty) delete it.qty;
     if (!it.note) delete it.note;
     await saveItem(it);

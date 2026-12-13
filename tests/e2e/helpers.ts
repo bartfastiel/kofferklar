@@ -31,6 +31,17 @@ export async function signUp(browser: Browser, name: string, colorScheme: 'light
   return page;
 }
 
+/** a trip with all the usual suggestions, opened */
+export async function newTrip(page: Page, title: string): Promise<void> {
+  await page.goto(BASE + '/#/neu');
+  await page.getByRole('radio', { name: 'Urlaub' }).click();
+  await page.getByRole('button', { name: '3', exact: true }).click();
+  while (!(await page.getByLabel('Name der Reise').isVisible())) await page.getByRole('button', { name: 'Weiter' }).click();
+  await page.getByLabel('Name der Reise').fill(title);
+  await page.getByRole('button', { name: 'Packliste zeigen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+}
+
 export async function noOverflow(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
