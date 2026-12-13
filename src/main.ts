@@ -6,6 +6,7 @@ import { plan } from './plan.ts';
 import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
 import { initSync, onStatus, syncInfo } from './sync.ts';
 import { clear, h, toast } from './ui/dom.ts';
+import { keepPlace } from './ui/keep.ts';
 import { homeView } from './views/home.ts';
 import { addView, itemView } from './views/item.ts';
 import { itemsView } from './views/items.ts';
@@ -131,10 +132,12 @@ function redraw(before: Map<string, string>): void {
   if (busy()) return void (later = window.setTimeout(() => redraw(before), 500));
   const y = window.scrollY;
   // a blank list redraws its entries only: the field keeps its focus and what is typed
-  if (open && !gone) {
-    redrawList();
-    quietHeader();
-  } else show();
+  keepPlace(main, () => {
+    if (open && !gone) {
+      redrawList();
+      quietHeader();
+    } else show();
+  });
   window.scrollTo(0, y);
   const after = lines();
   main.querySelectorAll<HTMLElement>('[data-id]').forEach((el) => {

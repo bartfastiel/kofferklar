@@ -46,3 +46,37 @@ test('ticking: the own change coming back does not rebuild the list, take the fo
   expect(errorsOf(page)).toEqual([]);
   await page.context().close();
 });
+
+test('a change made elsewhere appears without taking the focus or closing the skipped items', async ({ browser }) => {
+  const page = await signUp(browser, 'Küche');
+  await newTrip(page, 'Zu zweit');
+  const other = await signUp(browser, 'Flur');
+  await other.getByRole('link', { name: /Zu zweit/ }).click();
+
+  await page.getByRole('button', { name: 'Mehr zu Zahnpasta' }).click();
+  await page.getByRole('button', { name: 'Diesmal nicht nötig' }).locator('visible=true').click();
+  await page.getByText('Diesmal nicht nötig (1)').click();
+  await expect(page.getByRole('button', { name: 'wieder aufnehmen' })).toBeVisible();
+  const box = page.getByRole('checkbox', { name: /Zahnbürste/ });
+  await box.focus();
+  await page.waitForTimeout(1000);
+
+  await other.getByRole('checkbox', { name: /Socken/ }).click();
+  await expect(page.getByRole('checkbox', { name: /Socken/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(box).toBeFocused();
+  await expect(page.getByRole('button', { name: 'wieder aufnehmen' })).toBeVisible();
+
+  // the search in the collection stays, too
+  await page.goto(BASE + '/#/dinge');
+  await page.getByRole('searchbox').fill('kaffeefilter');
+  await page.getByRole('searchbox').blur();
+  await expect(page.getByText('Nichts gefunden.')).toBeVisible();
+  await other.goto(BASE + '/#/ding');
+  await other.getByLabel('Gegenstand').fill('Kaffeefilter');
+  await other.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.line')).toHaveCount(1);
+  await expect(page.getByRole('searchbox')).toHaveValue('kaffeefilter');
+  expect(errorsOf(page)).toEqual([]);
+  await page.context().close();
+  await other.context().close();
+});
