@@ -13,7 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { formatList, parseList } from '../src/data/listformat.ts';
+import { formatList, newByName, parseList } from '../src/data/listformat.ts';
 import type { Item, Trip } from '../src/data/types.ts';
 import { byCategory, plan, progress } from '../src/plan.ts';
 import { createInvite, ROLES } from './app.ts';
@@ -40,8 +40,6 @@ function user(key: string | undefined): string {
 function records<T>(store: string): T[] {
   return (db.prepare('SELECT json FROM records WHERE store = ? AND deleted = 0').all(store) as { json: string }[]).map((r) => JSON.parse(r.json) as T);
 }
-
-const fold = (s: string) => s.trim().toLowerCase();
 
 try {
   if (cmd === 'invite') {
@@ -86,9 +84,8 @@ try {
   } else if (cmd === 'import') {
     const { items, errors } = parseList(readFileSync(0, 'utf8'));
     if (errors.length) throw new Error(errors.join('\n'));
-    const known = new Set(records<Item>('items').filter((i) => !i.trip).map((i) => fold(i.name)));
-    const fresh = items.filter((i) => !known.has(fold(i.name)));
-    for (const i of items) console.log((known.has(fold(i.name)) ? '= ' : '+ ') + i.category + ' / ' + i.name);
+    const fresh = newByName(records<Item>('items').filter((i) => !i.trip).map((i) => i.name), items);
+    for (const i of items) console.log((fresh.indexOf(i) < 0 ? '= ' : '+ ') + i.category + ' / ' + i.name);
     if (args.includes('--probe')) console.log(`${fresh.length} new, ${items.length - fresh.length} already there (probe, nothing written)`);
     else console.log(`${insertItems(db, fresh.map((i) => ({ ...i, id: randomBytes(12).toString('hex') })))} new, ${items.length - fresh.length} already there`);
   } else if (cmd === 'trips') {

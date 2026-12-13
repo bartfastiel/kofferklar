@@ -1,6 +1,6 @@
 // Items and trips in memory and every change to them (mirrored to IndexedDB, synced by src/sync.ts). A change is applied
 // to the copy in memory as it was written; only a sync reads everything again (reload).
-import { parseList, seedId } from './data/listformat.ts';
+import { newByName, parseList, seedId } from './data/listformat.ts';
 import { SEED } from './data/seed.ts';
 import { allRaw, loadAll, newId, put, remove, type DataSet, type Entry } from './data/store.ts';
 import { mergeTrips, stamp } from './data/merge.ts';
@@ -124,13 +124,12 @@ export async function deleteTrip(id: string): Promise<void> {
   );
 }
 
-/** adds items whose name is not on the list yet (case-insensitive); returns how many were added */
+/** adds items whose name is not on the list yet (case-insensitive, a name twice in the text once); returns how many */
 export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number> {
   // on a device that has just signed in the collection may still be on its way: everything would come in twice
   await syncNow();
   await reload();
-  const known = new Set(data.items.filter((i) => !i.trip).map((i) => i.name.trim().toLowerCase()));
-  const fresh = list.filter((i) => !known.has(i.name.trim().toLowerCase()));
+  const fresh = newByName(data.items.filter((i) => !i.trip).map((i) => i.name), list);
   if (fresh.length) await save(fresh.map((f) => ({ store: 'items' as const, value: newItem(f) })));
   return fresh.length;
 }

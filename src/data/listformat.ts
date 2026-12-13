@@ -99,6 +99,17 @@ export function formatList(items: ParsedItem[]): string {
   return out.join('\n') + '\n';
 }
 
+/** the entries whose name is not known yet (ignoring case and spaces), each name only once – also within one text */
+export function newByName<T extends { name: string }>(known: Iterable<string>, list: T[]): T[] {
+  const seen = new Set(Array.from(known, (n) => n.trim().toLowerCase()));
+  return list.filter((i) => {
+    const k = i.name.trim().toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** stable id for an item of the starter list, so seeding twice never duplicates */
 export function seedId(name: string): string {
   return (
