@@ -14,6 +14,12 @@ async function copy(text: string, what: string): Promise<void> {
   }
 }
 
+async function signOut(force = false): Promise<void> {
+  const r = await logout(force);
+  if (r === 'unsent') toast('Nicht alles ist auf dem Server. Diese Änderungen blieben nur auf diesem Gerät.', { label: 'Trotzdem abmelden', run: () => void signOut(true) });
+  if (r === 'offline') toast('Abmelden geht nur mit Verbindung zum Server.');
+}
+
 /** creates an invite and shows its link */
 async function invite(body: object, box: HTMLElement): Promise<void> {
   const res = await post('/api/invites', body);
@@ -87,7 +93,7 @@ export function settingsView(root: HTMLElement): void {
           'Link erzeugen',
         ),
         linkBox,
-        h('button', { type: 'button', class: 'danger', onclick: () => void logout() }, 'Abmelden'),
+        h('button', { type: 'button', class: 'danger', onclick: () => void signOut() }, 'Abmelden'),
       ),
     );
     if (isOwner()) root.append(peopleCard(me.user.id));

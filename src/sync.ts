@@ -29,6 +29,12 @@ let timer = 0;
 let afterPull: (() => void) | null = null;
 let lastError = '';
 let lastSync = 0;
+/** the last sync has sent every change made before it */
+let sent = false;
+/** signing out: an ended session is no reason to go to the sign-in page before that is decided */
+let leaving = false;
+/** signed out, the sign-in page is loading: a late sync (the live connection ends, too) would create the database again */
+let gone = false;
 const statusListeners: (() => void)[] = [];
 
 export const currentMode = () => mode;
@@ -49,6 +55,7 @@ export function onStatus(fn: () => void): void {
 const notify = () => statusListeners.forEach((f) => f());
 
 function toLogin(): void {
+  if (leaving) return;
   // without a valid session the app must not keep opening offline as the signed-in person
   try {
     localStorage.removeItem(ME_KEY);
@@ -111,7 +118,7 @@ function schedule(ms: number): void {
 let again = false;
 
 export function syncNow(): Promise<number> {
-  if (mode !== 'server') return Promise.resolve(0);
+  if (mode !== 'server' || gone) return Promise.resolve(0);
   if (running) {
     // a change while a sync runs: run once more afterwards, so nothing waits for the next interval
     again = true;
@@ -134,7 +141,7 @@ export function syncNow(): Promise<number> {
 }
 
 async function run(): Promise<number> {
-  lastError = '';
+  sent = false;
   const started = Date.now();
   const lastPush = Math.min((await getMeta<number>('pushed')) || 0, started - 1);
   const changed: RemoteRecord[] = [];
@@ -153,6 +160,7 @@ async function run(): Promise<number> {
   // this device's clock, not the records' times: those may come from a device whose clock is ahead, and changes made here
   // in the meantime would never be sent
   if (changed.length) await setMeta('pushed', started - 1);
+  sent = true;
 
   let cursor = (await getMeta<number>('cursor')) || 0;
   let applied = 0;
@@ -169,6 +177,7 @@ async function run(): Promise<number> {
   }
   if (applied && afterPull) afterPull();
   lastSync = Date.now();
+  lastError = '';
   return applied;
 }
 
@@ -188,13 +197,35 @@ export async function rename(name: string): Promise<boolean> {
   return true;
 }
 
-export async function logout(): Promise<void> {
+/** syncs until nothing is under way; whether every change made so far has reached the server */
+async function sendAll(): Promise<boolean> {
+  while (running) await running;
   await syncNow();
-  await post('/api/auth/logout', {});
+  while (running) await running;
+  return sent;
+}
+
+/**
+ * Signs out and removes the data from this device, the list stays on the server. Changes the server has not got stop it
+ * („unsent“); with `force` they stay on the device until the next sign-in. Without a connection the session cannot end.
+ */
+export async function logout(force = false): Promise<'unsent' | 'offline' | 'done'> {
+  leaving = true;
   try {
-    localStorage.removeItem(ME_KEY);
-  } catch {}
-  // the list stays on the server; the device keeps nothing – unless the last sync failed, then nothing is lost
-  if (!lastError) await wipe();
-  location.href = '/login/';
+    const clean = await sendAll();
+    if (!clean && !force) return 'unsent';
+    gone = true;
+    if (!(await post('/api/auth/logout', {})).ok) {
+      gone = false;
+      return 'offline';
+    }
+    try {
+      localStorage.removeItem(ME_KEY);
+    } catch {}
+    if (clean) await wipe();
+    location.href = '/login/';
+    return 'done';
+  } finally {
+    leaving = false;
+  }
 }
