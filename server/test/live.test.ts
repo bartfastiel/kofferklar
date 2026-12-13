@@ -64,7 +64,7 @@ const upload = (cookie: string, records: object[]) =>
 const daniel = person('Daniel', 'owner');
 const anna = person('Anna', 'editor');
 const trip = { id: 't1', title: 'Bruder', free: true, answers: { kind: '', nights: 0, pick: {} }, checked: {}, skipped: {}, created: 1 };
-const entry = (id: string, name: string) => ({ store: 'items', id, updated: Date.now(), data: { id, name, trip: 't1' } });
+const entry = (id: string, name: string) => ({ store: 'items', id, updated: Date.now(), data: { id, name, category: 'Sonstiges', priority: 2, when: [], unless: [], trip: 't1', created: 1 } });
 
 test('only with a session and from the own site', async () => {
   for (const c of [connect('x=1'), connect(daniel, 'https://evil.example')]) {

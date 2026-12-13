@@ -16,6 +16,7 @@ import type { Trip } from '../src/data/types.ts';
 import { createLive } from './live.ts';
 import { createPush, type PushConfig } from './push.ts';
 import { beginSignOn, clearFlowCookie, finishSignOn, FLOW_COOKIE, PORTAL_SESSION_TTL, type PortalConfig, type PortalPerson } from './portal.ts';
+import { invalidRecord } from './records.ts';
 import { b64url, verifyAssertion, verifyRegistration } from './webauthn.ts';
 
 export interface Config {
@@ -309,8 +310,10 @@ export function createApp(cfg: Config) {
       const s = requireSession(req);
       if (s.role !== 'owner') throw new HttpError(403, 'forbidden', 'Nur der Besitzer kann Zugänge entfernen.');
       const b = await body(req, 4096);
-      if (b.user_id === s.userId) throw new HttpError(400, 'bad_request', 'Den eigenen Zugang bitte nicht entfernen.');
-      const id = String(b.user_id);
+      const id = b.user_id;
+      if (typeof id !== 'string' || !id) throw new HttpError(400, 'bad_request', 'Wessen Zugang soll entfernt werden?');
+      if (id === s.userId) throw new HttpError(400, 'bad_request', 'Den eigenen Zugang bitte nicht entfernen.');
+      if (!db.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 0').get(id)) throw new HttpError(404, 'not_found', 'Diese Person hat keinen Zugang (mehr).');
       db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id);
       db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR created_by = ?)').run(id, id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
@@ -504,6 +507,8 @@ export function createApp(cfg: Config) {
       let accepted = 0;
       let rejected = 0;
       const added = new Map<string, string[]>();
+      let invalid = 0;
+      let firstInvalid = '';
       const get = db.prepare('SELECT json, updated, deleted FROM records WHERE store = ? AND id = ?');
       const put = db.prepare(
         'INSERT INTO records (store, id, json, updated, received, deleted) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (store, id) DO UPDATE SET json = excluded.json, updated = excluded.updated, received = excluded.received, deleted = excluded.deleted',
@@ -516,8 +521,13 @@ export function createApp(cfg: Config) {
             throw new HttpError(400, 'bad_request', 'Ungültiger Datensatz.');
           }
           const data = rec.deleted ? null : rec.data === undefined ? null : rec.data;
+          // a record the app cannot read would break the list on every device: it stays out, the others still sync
           let serial = JSON.stringify(data);
-          if (serial.length > 256 * 1024) throw new HttpError(413, 'too_large', 'Datensatz zu groß.');
+          const why = rec.deleted ? '' : serial.length > 256 * 1024 ? 'too large' : invalidRecord(rec.store, rec.id, data);
+          if (why) {
+            if (!invalid++) firstInvalid = rec.store + '/' + rec.id + ': ' + why;
+            continue;
+          }
           // a clock far ahead must not win against every later change: at most one day ahead of the server
           let updated = Math.min(Number.isFinite(Number(rec.updated)) ? Number(rec.updated) : 0, now() + 86400000);
           const old = get.get(rec.store, rec.id) as { json: string; updated: number; deleted: number } | undefined;
@@ -556,7 +566,8 @@ export function createApp(cfg: Config) {
         }
       }
       if (rejected) audit('records_rejected', s.userId, clientIp(req), String(rejected));
-      json(res, 200, { accepted, rejected });
+      if (invalid) audit('records_invalid', s.userId, clientIp(req), invalid + ', first ' + firstInvalid);
+      json(res, 200, { accepted, rejected, invalid });
     },
   };
 
@@ -573,7 +584,15 @@ export function createApp(cfg: Config) {
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const base = resolve(cfg.staticDir as string);
-    const path = decodeURIComponent(url.pathname);
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      throw new HttpError(400, 'bad_request', 'Ungültige Adresse.');
+    }
+    // The URL parser removes plain dot segments, but encoded ones („/login/..%2findex.html“) and backslashes would slip
+    // past the check for public paths below (Caddy cleans the path before matching, too). Windows drops trailing dots.
+    if (/[\\\0]/.test(path) || path.split('/').some((s) => /[. ]$/.test(s))) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
     if (!PUBLIC_PATHS.test(path) && !session(req)) {
       if (String(req.headers.accept || '').indexOf('text/html') >= 0) {
         res.writeHead(302, { Location: '/login/?next=' + encodeURIComponent(url.pathname + url.search) });
