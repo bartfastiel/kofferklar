@@ -8,6 +8,10 @@ import type { Base, Item, Trip } from './types.ts';
 
 export type StoreName = 'items' | 'trips';
 export const STORES: StoreName[] = ['items', 'trips'];
+export interface Entry {
+  store: StoreName;
+  value: Base;
+}
 
 let name = 'kofferklar-local';
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -77,28 +81,50 @@ export async function allRaw<T extends Base>(store: StoreName): Promise<T[]> {
   return request(db.transaction(store).objectStore(store).getAll() as IDBRequest<T[]>);
 }
 
-/** writes records in one transaction; each gets a fresh `updated` */
-export async function put(items: { store: StoreName; value: Base }[]): Promise<void> {
+/**
+ * Writes records in one transaction; each gets a fresh `updated`. A trip is merged with what is stored at that moment:
+ * a sync or a second window may have changed it since it was read. Returns the records as written.
+ */
+export async function put(items: Entry[]): Promise<Entry[]> {
   const db = await open();
   const stores = items.map((i) => i.store).filter((s, i, a) => a.indexOf(s) === i);
   const tx = db.transaction(stores, 'readwrite');
   const t = Date.now();
-  for (const { store, value } of items) {
+  const written: Entry[] = [];
+  const write = (store: StoreName, value: Base, seen: number) => {
     // later than the version it is based on, even if this clock is slow
-    const v: Base = { ...value, updated: Math.max(t, (value.updated || 0) + 1) };
+    const v: Base = { ...value, updated: Math.max(t, seen + 1) };
     delete v.deleted;
     tx.objectStore(store).put(v);
+    written.push({ store, value: v });
+  };
+  for (const { store, value } of items) {
+    const seen = value.updated || 0;
+    if (store !== 'trips') {
+      write(store, value, seen);
+      continue;
+    }
+    const get = tx.objectStore(store).get(value.id) as IDBRequest<Base | undefined>;
+    get.onsuccess = () => {
+      const old = get.result;
+      write(store, old && !old.deleted ? mergeTrips(old as Trip, value as Trip) : value, Math.max(seen, (old && old.updated) || 0));
+    };
   }
   await done(tx);
   listeners.forEach((f) => f());
+  return written;
 }
 
-export async function remove(store: StoreName, id: string): Promise<void> {
+/** deletes records in one transaction, all or none */
+export async function remove(store: StoreName, ids: string[]): Promise<void> {
+  if (!ids.length) return;
   const db = await open();
   const tx = db.transaction(store, 'readwrite');
   const os = tx.objectStore(store);
-  const old = (await request(os.get(id))) as Base | undefined;
-  os.put({ id, updated: Math.max(Date.now(), ((old && old.updated) || 0) + 1), deleted: true });
+  for (const id of ids) {
+    const get = os.get(id) as IDBRequest<Base | undefined>;
+    get.onsuccess = () => os.put({ id, updated: Math.max(Date.now(), ((get.result && get.result.updated) || 0) + 1), deleted: true });
+  }
   await done(tx);
   listeners.forEach((f) => f());
 }
