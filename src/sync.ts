@@ -2,6 +2,7 @@
 // Records go up and down through /api/records (newer change wins, deleting as tombstone).
 import { allRaw, applyRemote, getMeta, onLocalChange, setMeta, STORES, useDatabase, wipe } from './data/store.ts';
 import type { Author, Base } from './data/types.ts';
+import { clearAllDrafts } from './ui/draft.ts';
 
 declare const __PREVIEW__: boolean;
 
@@ -237,7 +238,10 @@ export async function logout(force = false): Promise<'unsent' | 'offline' | 'don
     try {
       localStorage.removeItem(ME_KEY);
     } catch {}
-    if (clean) await wipe();
+    if (clean) {
+      clearAllDrafts();
+      await wipe();
+    }
     location.href = '/login/';
     return 'done';
   } finally {
