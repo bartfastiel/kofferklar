@@ -14,7 +14,7 @@ nur in der Server-Konfiguration und in den Actions-Secrets (Logs sind öffentlic
 ```sh
 npm run dev                  # nur Oberfläche, lokaler Modus ohne Server (Startliste lokal)
 npm run local                # mit echtem Backend auf :4180, Daten in .local/data, Einladungslink beim ersten Start
-npm run typecheck | test | build | e2e
+npm run typecheck | test | build | e2e   # E2E_PORT=… für einen anderen Port als 4175
 node tools/icons.mjs         # PNG-Symbole aus public/icon.svg
 tools/kk.sh items            # ganze Liste im Textformat (docs/list-format.md) vom Server
 tools/kk.sh import [--probe] < liste.txt   # neue Gegenstände einspielen (vorhandene Namen bleiben unberührt)
@@ -34,11 +34,13 @@ src/data/questions.ts   Fragen des Konfigurators; jede Antwort ist ein Merkmal (
 src/data/types.ts       Item (when: Gruppen von Tags, ODER über Gruppen, UND in der Gruppe; unless; qty; trip = nur diese Reise), Trip
 src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal in eine leere Datenbank (server/seed.ts)
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
+src/learn.ts            „Etwas fehlt?“: ein Name, eine Zeile; Bekanntes wird ergänzt statt doppelt angelegt
+src/steps.ts            Konfigurator ohne DOM: Schritte, Vorbelegung je Reiseart, Entwurf (src/ui/draft.ts)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
 src/views/              wizard (Konfigurator), trip (Packliste), list (leere Liste, Trip mit free: nur Eigenes, keine Vorschläge), item (Etwas fehlt / Bearbeiten), items, home, settings
 src/live.ts             Verbindung zu server/live.ts (WebSocket /api/ws): wer ist da, in welcher Liste; Anstoß zum Abgleich
 src/data/merge.ts       führt zwei Fassungen einer Reise zusammen (Server und Geräte), je Haken und Feld gilt das Spätere
-server/                 app.ts (Anmeldung, Sitzungen, Abgleich), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
+server/                 app.ts (Anmeldung, Sitzungen, Abgleich), records.ts (Formprüfung der Datensätze), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
 ```
 
 Optional: Anmeldung über ein Portal (`server/portal.ts`, Routen `/api/portal/start` und `/callback`), nur aktiv, wenn
@@ -52,6 +54,8 @@ kein Besitzer die App offen hat. Mehr soll nicht aufs Handy.
 ## Regeln
 
 - Reisen nur über `changeTrip` ändern, nie einen gemerkten Stand speichern: Sonst gehen Haken anderer verloren.
+- Neue Felder in `types.ts` auch in `server/records.ts` (Prüfung) und `src/data/store.ts` (`normalize…`) nachziehen.
+- Neuzeichnen im Hintergrund nur über `redraw` (`src/ui/keep.ts` erhält Fokus, Aufgeklapptes und Suche).
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.
 - Nur relative Pfade in der App; Navigation über den Hash (`src/nav.ts`). CSP ohne `unsafe-inline`: keine `style`-Attribute.
 - Das Portal (`../portal`) zeigt eine Kopie des Symbols und soll immer passen (Daniel, 2026-12-12): Ändert sich
