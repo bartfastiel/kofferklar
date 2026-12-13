@@ -88,7 +88,7 @@ export function wizardView(root: HTMLElement, tripId: string): void {
     }
     // the heading takes the focus on every screen, so screen readers hear the question and where they are
     const heading = (text: string) =>
-      h('h2', { tabindex: -1 }, step === 'done' ? null : h('span', { class: 'step-count' }, `Frage ${index + 1} von ${all.length - 1}`), text);
+      h('h2', { tabindex: -1 }, step === 'done' ? null : h('span', { class: 'sr-only' }, `Frage ${index + 1} von ${all.length - 1}`), text);
     const q = QUESTIONS.find((x) => x.id === step);
     if (step === 'kind') {
       box.append(

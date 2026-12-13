@@ -63,9 +63,9 @@ export function tripView(root: HTMLElement, id: string): void {
     head.append(
       h(
         'a',
-        { class: 'summary', href: link('answers', t.id), 'aria-label': 'Angaben ändern' },
+        { class: 'summary', href: link('answers', t.id) },
         tags.map((x) => h('span', { class: 'tag' }, tagLabel(x))),
-        h('span', { class: 'tag edit' }, 'ändern'),
+        h('span', { class: 'tag edit' }, h('span', { class: 'sr-only' }, 'Angaben '), 'ändern'),
       ),
       h('progress', { class: 'packed', max: Math.max(1, p.total), value: p.done, 'aria-label': 'Eingepackt' }),
       h(
