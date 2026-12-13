@@ -1,11 +1,6 @@
 // Two people, one list: see each other, see changes at once, lose nothing – also when one of them was offline.
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-
-const BASE = 'http://localhost:4175';
-const env = { ...process.env, DATA_DIR: 'test-results/e2e-data', ORIGIN: BASE };
-const cli = (...args: string[]) => execFileSync('node', ['dist-server/cli.mjs', ...args], { env }).toString();
-const shots = 'test-results/shots/';
+import { BASE, cli, shots } from './helpers.ts';
 
 async function join(browser: Browser, link: string): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 412, height: 892 }, deviceScaleFactor: 2 });

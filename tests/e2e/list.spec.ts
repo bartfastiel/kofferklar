@@ -1,11 +1,7 @@
 // A blank list: one tap, then only typing. Runs on the data app.spec.ts leaves behind, with a person of its own.
 import { expect, test, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { BASE, cli, shots } from './helpers.ts';
 
-const BASE = 'http://localhost:4175';
-const env = { ...process.env, DATA_DIR: 'test-results/e2e-data', ORIGIN: BASE };
-const cli = (...args: string[]) => execFileSync('node', ['dist-server/cli.mjs', ...args], { env }).toString();
-const shots = 'test-results/shots/';
 const names = (page: Page) => page.locator('.lines .name').allTextContents();
 
 test('one tap, type, Enter, type on', async ({ browser }) => {
