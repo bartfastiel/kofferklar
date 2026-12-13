@@ -137,6 +137,7 @@ export function settingsView(root: HTMLElement): void {
               clear(result);
               if (r.errors.length) return void result.append(h('p', { class: 'hint' }, r.errors.join(' · ')));
               const n = await importItems(r.items);
+              if (n === null) return void result.append(h('p', { class: 'hint' }, 'Die Liste ist noch nicht vom Server geladen, es kämen Dinge doppelt. Bitte mit Verbindung noch einmal.'));
               result.append(h('p', null, `${n} neu, ${r.items.length - n} schon vorhanden.`));
               if (n) area.value = '';
             },

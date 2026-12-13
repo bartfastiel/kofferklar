@@ -4,7 +4,7 @@ import { others, startLive, tellPlace, type Person } from './live.ts';
 import { current, link } from './nav.ts';
 import { plan } from './plan.ts';
 import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
-import { initSync, onStatus, syncInfo } from './sync.ts';
+import { hasPulled, initSync, onStatus, syncInfo, whenPulled } from './sync.ts';
 import { clear, h, toast } from './ui/dom.ts';
 import { keepPlace } from './ui/keep.ts';
 import { homeView } from './views/home.ts';
@@ -17,6 +17,9 @@ import { wizardView } from './views/wizard.ts';
 
 const main = document.getElementById('main') as HTMLElement;
 const top = document.getElementById('top') as HTMLElement;
+const unsynced = h('p', { class: 'notice', role: 'status' }, 'Deine Packliste ist noch nicht geladen. Sie erscheint, sobald der Abgleich mit dem Server klappt.');
+/** the first page is drawn (on a new device only after the first download or its time limit) */
+let started = false;
 
 /** the blank list that is open: a draft until its first entry */
 let open: Trip | undefined;
@@ -99,6 +102,8 @@ function show(): void {
   else if (place.route === 'item') itemView(main, place.id, place.params);
   else if (place.route === 'settings') settingsView(main);
   else homeView(main);
+  // the first download has not worked yet: an empty list here is not the real one
+  if (!hasPulled()) main.prepend(unsynced);
   window.scrollTo(0, 0);
   tellPlace();
 }
@@ -147,6 +152,7 @@ function redraw(before: Map<string, string>): void {
 }
 
 const refresh = () => {
+  if (!started) return;
   const before = lines();
   void reload().then(() => redraw(before));
 };
@@ -155,24 +161,37 @@ const refresh = () => {
 function quietHeader(): void {
   if (!top.querySelector('input:focus')) header();
 }
-onStatus(quietHeader);
+onStatus(() => {
+  quietHeader();
+  if (hasPulled()) unsynced.remove();
+});
 // catch up once the name is done; not at once, or a tap on a button in the header would miss
 top.addEventListener('focusout', () => window.setTimeout(quietHeader, 300));
-window.addEventListener('hashchange', show);
+window.addEventListener('hashchange', () => started && show());
 
-initSync(refresh)
-  .then(() => seedLocal())
-  .then(() => reload())
-  .then(show)
-  .then(() =>
-    startLive(() => {
-      quietHeader();
-      if (current().route === 'home') redraw(new Map());
-    }),
-  )
-  .catch((err) => {
-    main.textContent = 'Der lokale Speicher ist nicht verfügbar (privates Fenster?): ' + String(err && err.message ? err.message : err);
+async function start(): Promise<void> {
+  await initSync(refresh);
+  header();
+  await seedLocal();
+  // a new device starts empty: wait for the first download (briefly) instead of showing an empty list that invites
+  // entering everything again; after the time limit the app opens anyway and catches up once the sync works
+  if (!hasPulled()) {
+    clear(main);
+    main.append(h('p', { class: 'empty', role: 'status' }, 'Deine Packliste wird geladen …'));
+    await whenPulled(10000);
+  }
+  await reload();
+  started = true;
+  show();
+  startLive(() => {
+    quietHeader();
+    if (current().route === 'home') redraw(new Map());
   });
+}
+
+start().catch((err) => {
+  main.textContent = 'Der lokale Speicher ist nicht verfügbar (privates Fenster?): ' + String(err && err.message ? err.message : err);
+});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => undefined);

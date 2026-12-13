@@ -5,7 +5,7 @@ import { SEED } from './data/seed.ts';
 import { allRaw, loadAll, newId, put, remove, type DataSet, type Entry } from './data/store.ts';
 import { mergeTrips, stamp } from './data/merge.ts';
 import type { Answers, Item, Trip } from './data/types.ts';
-import { currentMode, syncNow } from './sync.ts';
+import { currentMode, hasPulled, syncNow } from './sync.ts';
 
 let data: DataSet = { items: [], trips: [] };
 
@@ -124,10 +124,12 @@ export async function deleteTrip(id: string): Promise<void> {
   );
 }
 
-/** adds items whose name is not on the list yet (case-insensitive, a name twice in the text once); returns how many */
-export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number> {
+/** adds items whose name is not on the list yet (case-insensitive, a name twice in the text once); returns how many, or
+ *  null if this device does not know the list yet */
+export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number | null> {
   // on a device that has just signed in the collection may still be on its way: everything would come in twice
   await syncNow();
+  if (!hasPulled()) return null;
   await reload();
   const fresh = newByName(data.items.filter((i) => !i.trip).map((i) => i.name), list);
   if (fresh.length) await save(fresh.map((f) => ({ store: 'items' as const, value: newItem(f) })));

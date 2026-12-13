@@ -29,6 +29,8 @@ let timer = 0;
 let afterPull: (() => void) | null = null;
 let lastError = '';
 let lastSync = 0;
+/** this device has downloaded the server's records at least once (a new device starts empty) */
+let pulled = false;
 /** the last sync has sent every change made before it */
 let sent = false;
 /** signing out: an ended session is no reason to go to the sign-in page before that is decided */
@@ -40,6 +42,8 @@ const statusListeners: (() => void)[] = [];
 export const currentMode = () => mode;
 export const account = () => me;
 export const syncInfo = () => ({ lastError, lastSync });
+/** false on a new device until the first download is through: until then the list here is empty, not the real one */
+export const hasPulled = () => mode !== 'server' || pulled;
 
 /** a request on weak Wi-Fi fails after this long instead of hanging (and blocking every later sync) */
 export const within = (ms: number): { signal?: AbortSignal } => (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? { signal: AbortSignal.timeout(ms) } : {});
@@ -99,6 +103,8 @@ export async function initSync(onPulled: () => void): Promise<Mode> {
   }
   useDatabase(true);
   mode = 'server';
+  // devices synced before the flag existed have a cursor
+  pulled = !!(await getMeta<number>('synced')) || ((await getMeta<number>('cursor')) || 0) > 0;
   onLocalChange(() => schedule(200));
   window.addEventListener('online', () => schedule(0));
   document.addEventListener('visibilitychange', () => {
@@ -116,6 +122,11 @@ function schedule(ms: number): void {
 }
 
 let again = false;
+
+/** waits for the first download, at most this long */
+export async function whenPulled(ms: number): Promise<void> {
+  if (!hasPulled()) await Promise.race([running || syncNow(), new Promise((resolve) => setTimeout(resolve, ms))]);
+}
 
 export function syncNow(): Promise<number> {
   if (mode !== 'server' || gone) return Promise.resolve(0);
@@ -174,6 +185,10 @@ async function run(): Promise<number> {
     cursor = page.cursor;
     await setMeta('cursor', cursor);
     if (!page.more) break;
+  }
+  if (!pulled) {
+    await setMeta('synced', Date.now());
+    pulled = true;
   }
   if (applied && afterPull) afterPull();
   lastSync = Date.now();
