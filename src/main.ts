@@ -52,12 +52,20 @@ function avatar(p: Person): HTMLElement {
   return h('button', { type: 'button', class: 'avatar' + (same ? ' same' : ''), title: text, 'aria-label': text, onclick: () => toast(text) }, h('span', null, initials));
 }
 
+/** what the header on screen was drawn from */
+let drawn = '';
+
 function header(): void {
   const { route } = current();
-  clear(top);
   const info = syncInfo();
   // green: in sync with the server; grey: offline or not yet – everything saved on the device still works
   const live = !info.lastError && !!info.lastSync;
+  // every sync comes through here: without news the header stays, and with it the focus and a tap under way
+  const state = JSON.stringify([location.hash, title(), open ? (trip(open.id) || open).title : null, live, others(), others().map((p) => p.at.map((x) => trip(x)?.title))]);
+  if (state === drawn) return;
+  drawn = state;
+  const focused = Array.from(top.children).find((el) => el === document.activeElement)?.getAttribute('aria-label');
+  clear(top);
   const label = live ? 'Verbunden' : 'Offline – alles Gespeicherte ist da';
   if (route === 'home') top.appendChild(h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icon.svg', alt: '', width: 30, height: 30 }), 'Kofferklar'));
   else {
@@ -72,6 +80,7 @@ function header(): void {
   if (people.length > 3) top.appendChild(h('span', { class: 'muted' }, '+' + (people.length - 3)));
   top.appendChild(h('span', { class: 'sync-dot' + (live ? ' ok' : ''), title: label, role: 'img', 'aria-label': label }));
   top.appendChild(h('a', { class: 'icon-btn', href: link('settings'), 'aria-label': 'Einstellungen' }, '⚙'));
+  if (focused) (Array.from(top.children).find((el) => el.getAttribute('aria-label') === focused) as HTMLElement | undefined)?.focus();
 }
 
 function show(): void {
