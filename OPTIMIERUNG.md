@@ -20,7 +20,8 @@ Zweig `optimierung-2026-12`, von `origin/main` (254b298) aus. Nicht gepusht, nic
 | Tempo | Speichern liest nicht mehr die ganze Datenbank neu ein (mit „Schnelles Abhaken“ erledigt) | `tests/unit/state.test.ts` |
 | Manifest | Feste Kennung und Verknüpfung „Neue Reise“ (`opt/perf`) | keiner, nur Syntax geprüft |
 
-Stand: 49 Unit- und Servertests und 16 E2E-Tests laufen.
+Stand: 49 Unit- und Servertests und 18 E2E-Tests laufen, dazu ein E2E-Test für den Wechsel von der bisherigen Version
+(nur mit `OLD_DIST`, siehe unten).
 
 ## Nicht übernommen
 
@@ -40,3 +41,51 @@ Stand: 49 Unit- und Servertests und 16 E2E-Tests laufen.
 - **Rolle „reader“** (nur über die Kommandozeile): Die App lässt Änderungen zu, der Server verwirft sie still. Solange
   niemand diese Rolle hat, ist nichts zu tun.
 - **Übernehmen:** Den Zweig nach `main` bringen. Jeder Push auf `main` geht sofort live.
+
+## Prüfung vor der Übernahme
+
+Unabhängige Durchsicht aller Änderungen gegenüber `origin/main` (254b298) am 15.12.2026, Schwerpunkt Abgleich, offline
+gemachte Änderungen, Abmelden und Wechsel alter Geräte. Hinweis: Das lokale `main` steht hinter `origin/main`; ein
+Vergleich mit `main` zeigt deshalb auch längst übernommene Änderungen.
+
+**Empfehlung: Ja, übernehmen.** Bei der Durchsicht fand sich kein neuer Fehler, der Daten verliert. Die drei Abläufe unten
+sind nachgestellt und als Tests festgehalten. Code musste nicht geändert werden.
+
+| Geprüft | Ergebnis | Test |
+| --- | --- | --- |
+| Gerät mit der bisherigen Version, Liste geladen, offline abgehakt und ergänzt, dann Wechsel auf die neue Version ohne Verbindung zum Server | Öffnet sofort mit allen Daten (kein „wird geladen“), der Haken ist da; mit Verbindung kommt alles auf dem Server an; danach räumt Abmelden das Gerät ohne Warnung | `tests/e2e/upgrade.spec.ts` (läuft die echte alte Fassung im selben Browser) |
+| Zwei Geräte offline an derselben Liste: Haken, Haken zurückgenommen, neue Einträge | Nach der Rückkehr haben beide Geräte und der Server alles, nichts wird zurückgedreht | `tests/e2e/offline.spec.ts` |
+| Abmelden mit abgelaufener Sitzung | Geht trotzdem zur Anmeldung, es hängt nichts | `tests/e2e/logout.spec.ts` |
+| Abgleich im Code: Zeitstempel beim Hochladen, Zusammenführen beim Abholen, Merken unter `pushed`, Abmelden über `sendAll` | Eine Änderung, die während eines Abgleichs entsteht, wird im nächsten mitgeschickt; was nicht hochging, verhindert das Löschen | Durchsicht, vorhandene Tests |
+| Formprüfung am Server (`server/records.ts`) gegen alles, was App und Startliste erzeugen | Die 187 Einträge der Startliste und die Formate der alten und neuen App gehen durch | einmalig nachgerechnet |
+
+Die alte Fassung für den Wechseltest: `git archive origin/main src public tools package.json tsconfig.json | tar -x -C
+.local/old`, dort `node tools/build.mjs`, dann `OLD_DIST=.local/old/dist npm run e2e`. Ohne `OLD_DIST` wird der Test
+übersprungen (auch in der CI).
+
+### Schritte davor
+
+1. Die beiden offenen Entscheidungen oben ansehen (gelöschte Reise, Rolle „reader“). Beides kann so bleiben, wie es ist.
+2. Prüfen, ob `origin/main` seit 254b298 weitergegangen ist; falls ja, den Zweig darauf neu aufsetzen und die Tests
+   wiederholen.
+3. Sicherung ziehen: `tools/kk.sh backup <datei>`.
+4. Als Pull Request gegen `main` einreichen, damit die CI prüft. Das Zusammenführen rollt sofort aus.
+
+### Schritte danach
+
+1. Auf jedem Gerät die App einmal mit Verbindung öffnen, damit der Service Worker die neue Fassung lädt. Danach kurz
+   prüfen, ob der Punkt oben grün ist und ein Haken auf dem anderen Gerät ankommt.
+2. In den nächsten Tagen `tools/kk.sh audit` nach `records_invalid` durchsehen (siehe Restrisiken).
+
+### Restrisiken
+
+- Nur in Chromium getestet, nicht auf echten Geräten. Nicht geprüft sind Safari und iOS sowie das Update über den
+  Service Worker unter HTTPS.
+- Datensätze, die die Formprüfung nicht besteht, verwirft der Server still (Antwort `invalid`, Eintrag `records_invalid`
+  im Protokoll). Die App hält sie dann für gesendet, und Abmelden löscht sie vom Gerät. Mit den Formaten der App und der
+  Startliste kommt das nicht vor, nur bei beschädigten Daten.
+- Ein Haken in einem zweiten Fenster genau während des letzten Abgleichs beim Abmelden kann verloren gehen. Das ist ein
+  sehr enges Zeitfenster.
+- Abmelden ohne offene Änderungen löscht auch angefangene Eingaben (Entwürfe). Das ist gewollt, für geteilte Geräte.
+- Schon vorher so: Wird die Uhr eines Geräts weit zurückgestellt, gehen dort danach gemachte Änderungen erst wieder hoch,
+  wenn die Uhr den alten Stand erreicht.
