@@ -82,3 +82,16 @@ test('a second window does not keep the data on the device', async ({ browser })
   expect(left).toBe(0);
   await page.context().close();
 });
+
+test('an ended session does not keep the person from signing out', async ({ browser }) => {
+  const page = await signUp(browser, 'Abgelaufen');
+  await listWith(page, 'Zelt');
+  await expect.poll(trips, { timeout: 10000 }).toMatch(/0\/1 {2}Liste vom/);
+  await page.waitForTimeout(1000);
+  // the session has ended on the server (expired, or removed on another device)
+  await page.context().clearCookies();
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page).toHaveURL(/\/login\//, { timeout: 15000 });
+  await page.context().close();
+});
