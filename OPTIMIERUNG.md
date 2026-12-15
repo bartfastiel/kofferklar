@@ -87,5 +87,5 @@ Die alte Fassung für den Wechseltest: `git archive origin/main src public tools
 - Ein Haken in einem zweiten Fenster genau während des letzten Abgleichs beim Abmelden kann verloren gehen. Das ist ein
   sehr enges Zeitfenster.
 - Abmelden ohne offene Änderungen löscht auch angefangene Eingaben (Entwürfe). Das ist gewollt, für geteilte Geräte.
-- Schon vorher so: Wird die Uhr eines Geräts weit zurückgestellt, gehen dort danach gemachte Änderungen erst wieder hoch,
-  wenn die Uhr den alten Stand erreicht.
+- Schon vorher so (unverändert): Wird die Uhr eines Geräts nach einem Abgleich zurückgestellt, kann es Änderungen, die es
+  danach macht, für schon gesendet halten. Erst eine spätere Änderung desselben Eintrags geht dann wieder hoch.
