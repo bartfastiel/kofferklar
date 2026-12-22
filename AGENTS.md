@@ -19,6 +19,7 @@ npm run typecheck | test | build | e2e
 node tools/icons.mjs         # PNG-Symbole aus public/icon.svg
 tools/kk.sh items            # ganze Liste im Textformat (docs/list-format.md) vom Server
 tools/kk.sh import [--probe] < liste.txt   # neue Gegenstände einspielen (vorhandene Namen bleiben unberührt)
+tools/kk.sh remove <name>    # Gegenstand aus der Sammlung löschen
 tools/kk.sh trips | invite --name … | users | audit | backup <datei>
 tools/deploy.sh              # nur im Notfall: von Hand ausrollen (sonst übernimmt das GitHub Actions)
 ```
@@ -78,5 +79,4 @@ Caddy-Block, Container und nächtliche Sicherung liegen im Repo `../frag-daniel`
 
 ## Offen
 
-- Daniels eigene Packlisten einspielen (`tools/kk.sh import --probe`, dann ohne `--probe`).
 - Verleih (wer hat was von mir geliehen): Entscheidung 2026-11-16, **eigene App**, noch nicht gebaut.

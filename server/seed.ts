@@ -26,6 +26,18 @@ export function insertItems(db: DatabaseSync, items: (ParsedItem & { id: string 
   return n;
 }
 
+/** deletes an item the way a device does: a newer tombstone that the next sync hands out */
+export function removeItem(db: DatabaseSync, id: string, now = Date.now()): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare("UPDATE records SET json = 'null', deleted = 1, updated = max(?, updated + 1), received = ? WHERE store = 'items' AND id = ?").run(now, nextReceived(db, now), id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function seedIfEmpty(db: DatabaseSync, now = Date.now()): number {
   if (db.prepare("SELECT 1 FROM records WHERE store = 'items' LIMIT 1").get()) return 0;
   const { items, errors } = parseList(SEED);

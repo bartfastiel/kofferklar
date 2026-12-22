@@ -36,7 +36,6 @@ Adapter für Bildschirm und Beamer | 3 | dienstreise
 Reiseadapter für Steckdosen | 1 | welt
 Mehrfachsteckdose | 3 | nacht
 Ladegerät der Uhr | 2 | nacht
-Ladekabel fürs E-Auto | 3 | auto
 Kamera | 3 | urlaub
 E-Book-Reader | 3 | urlaub+nacht, flug
 
