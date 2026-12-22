@@ -1,20 +1,22 @@
-// Items and trips in memory and every change to them (mirrored to IndexedDB, synced by src/sync.ts).
+// Items, trips and people in memory and every change to them (mirrored to IndexedDB, synced by src/sync.ts).
 import { parseList, seedId } from './data/listformat.ts';
 import { SEED } from './data/seed.ts';
 import { allRaw, loadAll, newId, put, remove, type DataSet } from './data/store.ts';
 import { stamp } from './data/merge.ts';
-import type { Answers, Item, Trip } from './data/types.ts';
+import type { Answers, Item, Person, Trip } from './data/types.ts';
 import { currentMode, syncNow } from './sync.ts';
 
-let data: DataSet = { items: [], trips: [] };
+let data: DataSet = { items: [], trips: [], people: [] };
 
 export async function reload(): Promise<void> {
   data = await loadAll();
   data.trips.sort((a, b) => Number(!!a.done) - Number(!!b.done) || b.created - a.created);
+  data.people.sort((a, b) => a.created - b.created);
 }
 
 export const items = (): Item[] => data.items;
 export const trips = (): Trip[] => data.trips;
+export const people = (): Person[] => data.people;
 export const item = (id: string): Item | undefined => data.items.find((i) => i.id === id);
 export const trip = (id: string): Trip | undefined => data.trips.find((t) => t.id === id);
 
@@ -39,6 +41,23 @@ export async function deleteItem(id: string): Promise<void> {
   await reload();
 }
 
+export async function savePerson(p: Person): Promise<void> {
+  await put([{ store: 'people', value: p }]);
+  await reload();
+}
+
+export async function createPerson(name: string, kid: boolean): Promise<Person> {
+  const p: Person = { id: newId(), name, created: Date.now(), ...(kid ? { kid } : {}) };
+  await savePerson(p);
+  return p;
+}
+
+/** lists keep the id; what was typed for this person only becomes shared there (src/plan.ts) */
+export async function deletePerson(id: string): Promise<void> {
+  await remove('people', id);
+  await reload();
+}
+
 export async function createTrip(title: string, answers: Answers, start?: string): Promise<string> {
   const t: Trip = { id: newId(), title, answers, checked: {}, skipped: {}, created: Date.now() };
   if (start) t.start = start;
@@ -53,10 +72,10 @@ export function blankList(): Trip {
   return { id: newId(), title, free: true, answers: { kind: '', nights: 0, pick: {} }, checked: {}, skipped: {}, created: Date.now() };
 }
 
-/** adds entries to a blank list, in this order */
-export async function addToList(t: Trip, names: string[]): Promise<void> {
+/** adds entries to a blank list, in this order; `who`: for one person instead of everyone */
+export async function addToList(t: Trip, names: string[], who?: string): Promise<void> {
   const base = Date.now();
-  const fresh = names.map((name, n) => ({ ...newItem({ name, category: 'Sonstiges', priority: 2, when: [], unless: [], trip: t.id }), created: base + n }));
+  const fresh = names.map((name, n) => ({ ...newItem({ name, category: 'Sonstiges', priority: 2, when: [], unless: [], trip: t.id, ...(who ? { who: [who] } : {}) }), created: base + n }));
   await put([...(trip(t.id) ? [] : [{ store: 'trips' as const, value: t }]), ...fresh.map((value) => ({ store: 'items' as const, value }))]);
   await reload();
 }

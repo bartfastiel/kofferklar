@@ -5,9 +5,10 @@ import { CATEGORIES, tagGroups, tagLabel } from '../data/questions.ts';
 import type { Item, Priority, Quantity } from '../data/types.ts';
 import { go, link } from '../nav.ts';
 import { byCategory, fold, matches, tagsOf } from '../plan.ts';
-import { changeTrip, deleteItem, item, items, newItem, saveItem, trip } from '../state.ts';
+import { changeTrip, deleteItem, item, items, newItem, people, saveItem, trip } from '../state.ts';
 import { chips, describeWhen } from '../ui/chips.ts';
 import { clear, confirmButton, h, segmented, toast } from '../ui/dom.ts';
+import { whoChips } from '../ui/who.ts';
 
 const PRIOS: { value: string; label: string }[] = [
   { value: '1', label: 'Unverzichtbar' },
@@ -292,6 +293,7 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
       h('label', { class: 'field' }, 'Gegenstand', h('input', { type: 'text', value: it.name, maxlength: 80, required: true, oninput: (e: Event) => (it.name = (e.target as HTMLInputElement).value) })),
       categoryField(it.category, (v) => (it.category = v)),
       h('div', { class: 'field' }, h('span', null, 'Wie wichtig?'), segmented('Priorität', PRIOS, String(it.priority), (v) => (it.priority = Number(v || 2) as Priority), false)),
+      h('div', { class: 'field' }, h('span', null, 'Für wen?'), whoChips(it.who || [], people(), (who) => (who.length ? (it.who = who) : delete it.who))),
       h('div', { class: 'field' }, h('span', null, 'Wann?'), whenBox),
       quantityField(it.qty, (q) => (q ? (it.qty = q) : delete it.qty)),
       h('label', { class: 'field' }, 'Notiz', h('textarea', { rows: 2, maxlength: 300, oninput: (e: Event) => (it.note = (e.target as HTMLTextAreaElement).value.trim()) }, it.note || '')),

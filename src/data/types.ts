@@ -33,6 +33,11 @@ export interface Item extends Base {
   unless: string[];
   qty?: Quantity;
   note?: string;
+  /**
+   * whose thing it is on a trip with people: „*“ (each person), „adults“, „kids“ or ids of people – each of them gets a
+   * line and a tick of their own. Missing: shared by everyone, one line.
+   */
+  who?: string[];
   /** only for this one trip (added on the spot, not learned) */
   trip?: string;
   created: number;
@@ -50,9 +55,11 @@ export interface Answers {
 export interface Trip extends Base {
   title: string;
   answers: Answers;
-  /** item ids already packed */
+  /** people who come along (store `people`); without any, every item is one line */
+  people?: string[];
+  /** item ids already packed; for something of one person „<item id>@<person id>“ (tickKey in src/plan.ts) */
   checked: Record<string, true>;
-  /** item ids not needed this time */
+  /** item ids not needed this time, also „<item id>@<person id>“ for one person only */
   skipped: Record<string, true>;
   /** first day of the trip (YYYY-MM-DD), optional */
   start?: string;
@@ -62,6 +69,13 @@ export interface Trip extends Base {
   done?: boolean;
   /** when each tick (item id) and each field (".title" …) last changed, for merging (src/data/merge.ts) */
   touched?: Record<string, number>;
+  created: number;
+}
+
+/** someone who travels along (store `people`), with or without access; the account of an invited person has the same id */
+export interface Person extends Base {
+  name: string;
+  kid?: boolean;
   created: number;
 }
 

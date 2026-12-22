@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp, createInvite, SESSION_COOKIE } from '../app.ts';
 import { openDb } from '../db.ts';
-import { insertItems, removeItem, seedIfEmpty } from '../seed.ts';
+import { insertItems, removeItem, seedIfEmpty, setWho } from '../seed.ts';
 import { SoftAuthenticator } from './authenticator.ts';
 
 const ORIGIN = 'https://kofferklar.example.org';
@@ -113,7 +113,7 @@ test('roles: editors write items and trips, readers only read; the newer change 
   assert.deepEqual((await call('/api/records', { records: [older] }, ed.cookie)).data, { accepted: 0, rejected: 0 });
   assert.equal((await call('/api/records', { records: [{ store: 'songs', id: 'x', updated: clock, data: {} }] }, ed.cookie)).status, 400);
   const all = await call('/api/records', undefined, kid.cookie);
-  assert.deepEqual(all.data.records.map((r: { id: string }) => r.id).sort(), ['i1', 't1']);
+  assert.deepEqual(all.data.records.filter((r: { store: string }) => r.store !== 'people').map((r: { id: string }) => r.id).sort(), ['i1', 't1']);
   assert.equal(all.data.records.find((r: { id: string }) => r.id === 'i1').data.name, 'Kescher');
   assert.equal((await call('/api/records?since=' + all.data.cursor, undefined, kid.cookie)).data.records.length, 0);
 });
@@ -135,6 +135,76 @@ test('invites from the app: owner only; removing a person ends their access', as
   assert.equal((await call('/api/me', { name: '  Opa  ' }, owner.cookie)).data.name, 'Opa');
 });
 
+
+const human = (id: string, name: string) => ({ store: 'people', id, updated: clock, data: { id, name, created: clock } });
+const people = async (cookie: string) =>
+  new Map((await call('/api/records', undefined, cookie)).data.records.filter((r: { store: string; deleted: boolean }) => r.store === 'people' && !r.deleted).map((r: { id: string; data: { name: string } }) => [r.id, r.data.name]));
+
+test('people: with or without access; an invited person keeps their id, a revoked one can come back', async () => {
+  const owner = await person('Papa', 'owner');
+  assert.equal((await people(owner.cookie)).get(owner.id), 'Papa');
+  await call('/api/records', { records: [human('p-sam', 'Samuel'), human('p-jon', 'Jonathan')] }, owner.cookie);
+  // no access yet, and nothing to remove
+  assert.ok(!(await call('/api/members', undefined, owner.cookie)).data.members.some((m: { id: string }) => m.id === 'p-sam'));
+
+  // two years later
+  const today = clock;
+  clock += 2 * 365 * 86400000;
+  const back = await login(owner.dev);
+  const boss = back.cookie as string;
+  const link = async (body: object, cookie = boss) => {
+    const r = await call('/api/invites', body, cookie);
+    return { status: r.status, code: r.data.link ? (new URL(r.data.link).searchParams.get('invite') as string) : '' };
+  };
+  assert.equal((await link({ person_id: 'nobody' })).status, 404);
+  const first = await link({ person_id: 'p-sam', role: 'editor' });
+  const second = await link({ person_id: 'p-sam', role: 'editor' });
+  assert.deepEqual((await call('/api/invites/info', { invite: first.code })).data, { name: 'Samuel', role: 'editor', new_device: false });
+  const dev = new SoftAuthenticator();
+  const sam = await register(dev, first.code);
+  assert.deepEqual((await call('/api/me', undefined, sam.cookie)).data.user, { id: 'p-sam', name: 'Samuel', role: 'editor' });
+  // in already: other links for the person are void, and a new one needs to be a device link
+  assert.equal((await call('/api/auth/register/options', { invite: second.code })).status, 404);
+  assert.equal((await link({ person_id: 'p-sam' })).status, 409);
+  assert.equal((await link({ person_id: 'p-jon' }, sam.cookie)).status, 403);
+
+  // one name for person and account, whichever is changed
+  await call('/api/records', { records: [{ ...human('p-sam', 'Sam'), updated: clock + 1 }] }, boss);
+  assert.equal((await call('/api/me', undefined, sam.cookie)).data.user.name, 'Sam');
+  await call('/api/me', { name: 'Sami' }, sam.cookie);
+  assert.equal((await people(boss)).get('p-sam'), 'Sami');
+
+  // access ends, the person stays; invited again, the old passkey stays dead
+  const open = await link({ person_id: 'p-jon' });
+  await call('/api/members/remove', { user_id: 'p-sam' }, boss);
+  assert.equal((await call('/api/me', undefined, sam.cookie)).status, 401);
+  assert.equal((await people(boss)).get('p-sam'), 'Sami');
+  const again = await register(new SoftAuthenticator(), (await link({ person_id: 'p-sam', role: 'reader' })).code);
+  assert.deepEqual((await call('/api/me', undefined, again.cookie)).data.user, { id: 'p-sam', name: 'Sami', role: 'reader' });
+  assert.equal((await login(dev)).status, 401);
+
+  // deleted before the link was used
+  await call('/api/records', { records: [{ store: 'people', id: 'p-jon', updated: clock + 1, deleted: true }] }, boss);
+  assert.equal((await call('/api/auth/register/options', { invite: open.code })).status, 404);
+  clock = today;
+});
+
+test('a planted person record never turns an invite into a link for an existing account', async () => {
+  const owner = await person('Chef', 'owner');
+  const editor = await person('Gast', 'editor');
+  await call('/api/records', { records: [{ ...human(owner.id, 'Jonathan'), updated: clock + 5 }] }, editor.cookie);
+  assert.equal((await call('/api/invites', { person_id: owner.id, role: 'editor' }, owner.cookie)).status, 409);
+});
+
+test('for whom an item is can be set on the server', () => {
+  const d = openDb(':memory:');
+  seedIfEmpty(d, clock);
+  const get = () => JSON.parse((d.prepare("SELECT json FROM records WHERE id = 's-rasierer'").get() as { json: string }).json);
+  setWho(d, get(), ['p1'], clock);
+  assert.deepEqual(get().who, ['p1']);
+  setWho(d, get(), [], clock);
+  assert.equal(get().who, undefined);
+});
 
 test('starter list: written once into an empty database, never twice, deleted items stay deleted', () => {
   const d = openDb(':memory:');

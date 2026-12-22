@@ -13,6 +13,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
+import { ensurePeople } from './people.ts';
 import { portalFromEnv } from './portal.ts';
 import { pushFromEnv } from './push.ts';
 import { seedIfEmpty } from './seed.ts';
@@ -23,6 +24,7 @@ mkdirSync(dataDir, { recursive: true });
 const db = openDb(join(dataDir, 'kofferklar.db'));
 const seeded = seedIfEmpty(db);
 if (seeded) console.log(`Starter list: ${seeded} items`);
+ensurePeople(db);
 const app = createApp({
   db,
   origins,

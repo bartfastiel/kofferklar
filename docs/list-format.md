@@ -10,6 +10,9 @@ Feuerzeug | 3 | angeln+flug, zelt+flug
 Socken | 1 | nacht | | Tag +1 max 8
 ```
 
+- **Name**: Endet er auf `@alle`, `@erwachsene` oder `@kinder`, packt das jede dieser Personen für sich
+  (`Zahnbürste @alle | 1 | nacht`). Ohne Zusatz ist es gemeinsam. Was nur einzelnen Personen gehört, steht im Export als
+  `@alle`.
 - **Priorität**: 1 unverzichtbar, 2 wichtig (Standard), 3 optional.
 - **wenn**: Gruppen durch Komma getrennt (ODER), Merkmale in einer Gruppe mit `+` verbunden (alle müssen zutreffen).
   Leer heißt: bei jeder Reise.
@@ -22,7 +25,7 @@ Socken | 1 | nacht | | Tag +1 max 8
 | Frage | Merkmale |
 |---|---|
 | Art | `urlaub`, `dienstreise`, `besuch`, `ausflug` |
-| abgeleitet | `nacht` (mindestens 1 Nacht), `lang` (ab 5 Nächten), `ausland` (`eu` oder `welt`) |
+| abgeleitet | `nacht` (mindestens 1 Nacht), `lang` (ab 5 Nächten), `ausland` (`eu` oder `welt`), `personen` (in der Liste sind Personen gewählt) |
 | Anreise | `auto`, `flug`, `handgepaeck` (setzt `flug`), `bahn`, `fahrrad` |
 | Ziel | `inland`, `eu`, `welt` |
 | Wetter | `warm`, `mild`, `kalt`, `regen` |

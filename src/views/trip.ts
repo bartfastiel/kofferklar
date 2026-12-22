@@ -4,7 +4,7 @@ import { tagLabel } from '../data/questions.ts';
 import type { Trip } from '../data/types.ts';
 import { go, link } from '../nav.ts';
 import { plan, progress, tagsOf, type Line } from '../plan.ts';
-import { changeTrip, deleteTrip, items, trip } from '../state.ts';
+import { changeTrip, deleteTrip, items, people, trip } from '../state.ts';
 import { clear, confirmButton, h, toast } from '../ui/dom.ts';
 
 const HIDE_KEY = 'kofferklar.hidePacked';
@@ -57,7 +57,7 @@ export function tripView(root: HTMLElement, id: string): void {
 
   function renderHead(): void {
     clear(head);
-    const sections = plan(items(), t);
+    const sections = plan(items(), t, people());
     const p = progress(sections);
     const tags = Array.from(tagsOf(t.answers)).filter((x) => x !== 'nacht' && x !== 'lang' && x !== 'ausland');
     head.append(
@@ -168,7 +168,7 @@ export function tripView(root: HTMLElement, id: string): void {
 
   function renderList(): void {
     clear(listBox);
-    const sections = plan(items(), t);
+    const sections = plan(items(), t, people());
     const skipped: Line[] = [];
     for (const s of sections) {
       const lines = s.lines.filter((l) => {

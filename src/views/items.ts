@@ -1,9 +1,10 @@
 // Every item (#/dinge): search, by category, with the conditions in words. Tap to edit.
 import { link } from '../nav.ts';
 import { byCategory } from '../plan.ts';
-import { items } from '../state.ts';
+import { items, people } from '../state.ts';
 import { describeWhen } from '../ui/chips.ts';
 import { clear, h } from '../ui/dom.ts';
+import { describeWho } from '../ui/who.ts';
 
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -28,7 +29,7 @@ export function itemsView(root: HTMLElement): void {
         h(
           'li',
           { class: 'line p' + i.priority },
-          h('a', { class: 'check', href: link('item', i.id) }, h('span', { class: 'text' }, h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), i.priority === 1 ? h('span', { class: 'must' }, ' !') : null), h('small', null, describeWhen(i)))),
+          h('a', { class: 'check', href: link('item', i.id) }, h('span', { class: 'text' }, h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), i.priority === 1 ? h('span', { class: 'must' }, ' !') : null), h('small', null, [describeWhen(i), describeWho(i, people())].filter(Boolean).join(' · ')))),
         ),
       );
     }
