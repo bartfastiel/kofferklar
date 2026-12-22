@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp, createInvite, SESSION_COOKIE } from '../app.ts';
 import { openDb } from '../db.ts';
-import { insertItems, seedIfEmpty } from '../seed.ts';
+import { insertItems, removeItem, seedIfEmpty } from '../seed.ts';
 import { SoftAuthenticator } from './authenticator.ts';
 
 const ORIGIN = 'https://kofferklar.example.org';
@@ -145,6 +145,12 @@ test('starter list: written once into an empty database, never twice, deleted it
   assert.equal(insertItems(d, [{ id: 's-zahnbuerste', name: 'Zahnbürste', category: 'Bad & Hygiene', priority: 1, when: [['nacht']], unless: [] }], clock), 0);
   const row = d.prepare("SELECT json FROM records WHERE id = 's-zahnbuerste'").get() as { json: string };
   assert.deepEqual(JSON.parse(row.json).when, [['nacht']]);
+  const stored = () => d.prepare("SELECT json, deleted, updated, received FROM records WHERE id = 's-zahnbuerste'").get() as Record<string, number | string>;
+  const before = stored();
+  removeItem(d, 's-zahnbuerste', clock);
+  assert.equal(stored().deleted, 1);
+  assert.equal(stored().json, 'null');
+  assert.ok(stored().updated > before.updated && stored().received > before.received);
 });
 
 test('sign-in attempts without a session are limited per address', async () => {

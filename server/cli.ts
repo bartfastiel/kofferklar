@@ -9,6 +9,7 @@
 // Packing list (for agents and scripts; format in docs/list-format.md):
 //   items                                       every item in the list format, by category
 //   import [--probe] < list.txt                 adds items whose name is not on the list yet; --probe only reports
+//   remove <name>                               deletes an item from the list (tombstone, so devices follow)
 //   trips                                       trips with their progress
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ import type { Item, Trip } from '../src/data/types.ts';
 import { byCategory, plan, progress } from '../src/plan.ts';
 import { createInvite, ROLES } from './app.ts';
 import { openDb } from './db.ts';
-import { insertItems } from './seed.ts';
+import { insertItems, removeItem } from './seed.ts';
 
 const dataDir = process.env.DATA_DIR || 'data';
 mkdirSync(dataDir, { recursive: true });
@@ -91,6 +92,11 @@ try {
     for (const i of items) console.log((known.has(fold(i.name)) ? '= ' : '+ ') + i.category + ' / ' + i.name);
     if (args.includes('--probe')) console.log(`${fresh.length} new, ${items.length - fresh.length} already there (probe, nothing written)`);
     else console.log(`${insertItems(db, fresh.map((i) => ({ ...i, id: randomBytes(12).toString('hex') })))} new, ${items.length - fresh.length} already there`);
+  } else if (cmd === 'remove' && args[0]) {
+    const hits = records<Item>('items').filter((i) => !i.trip && fold(i.name) === fold(args[0]));
+    if (hits.length !== 1) throw new Error((hits.length ? 'Ambiguous item: ' : 'Item not found: ') + args[0]);
+    removeItem(db, hits[0].id);
+    console.log('removed ' + hits[0].name);
   } else if (cmd === 'trips') {
     const items = records<Item>('items');
     for (const t of records<Trip>('trips').sort((a, b) => b.created - a.created)) {
@@ -98,7 +104,7 @@ try {
       console.log(`${t.id}  ${t.done ? 'done ' : 'open '} ${p.done}/${p.total}  ${t.title}`);
     }
   } else {
-    console.log('Commands: invite | users | user-remove | portal-unlink | logout | passkey-remove | audit | backup | items | import | trips');
+    console.log('Commands: invite | users | user-remove | portal-unlink | logout | passkey-remove | audit | backup | items | import | remove | trips');
     process.exitCode = 1;
   }
 } catch (err) {
