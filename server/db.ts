@@ -1,5 +1,5 @@
 // Database (node:sqlite): one packing list, no tenants. People with a role and their passkeys and sessions, invites,
-// the synced records (items, trips) and an audit log.
+// the synced records (items, trips, people who travel along) and an audit log.
 import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = [
@@ -78,5 +78,14 @@ export function openDb(file: string): DatabaseSync {
   // expires: fixed end of a session that came from the portal; NULL = 90 days from last use
   const columns = db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[];
   if (!columns.some((c) => c.name === 'expires')) db.exec('ALTER TABLE sessions ADD COLUMN expires INTEGER');
+  // person_id: the invite gives a person of the store `people` an account (which then has the same id)
+  const invites = db.prepare('PRAGMA table_info(invites)').all() as { name: string }[];
+  if (!invites.some((c) => c.name === 'person_id')) db.exec('ALTER TABLE invites ADD COLUMN person_id TEXT');
   return db;
+}
+
+/** next value for records.received: strictly increasing, also across the CLI writing into the same database */
+export function nextReceived(db: DatabaseSync, now: number): number {
+  const r = db.prepare('SELECT max(received) AS m FROM records').get() as { m: number | null };
+  return Math.max(now, Number(r.m || 0) + 1);
 }

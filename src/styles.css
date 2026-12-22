@@ -177,8 +177,40 @@ button.invite { flex: 0 0 auto; font-size: 16px; padding: 8px 16px; }
 .row-actions input { flex: 2 1 0; min-width: 0; }
 .row-actions.own { flex-wrap: wrap; }
 .row-actions.own input { flex: 1 0 100%; }
+/* people */
+.targets { overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.targets .chips { flex-wrap: nowrap; }
+.targets .chip { min-height: 44px; font-size: 15px; padding: 4px 14px; flex: 0 0 auto; }
+h2.group, .person > summary { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; margin: 0; min-height: 52px; }
+h2.group { margin-top: 12px; }
+h2.group .name, .person > summary .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+h2.group .count, .person > summary .count { font-size: 15px; font-weight: 600; color: var(--muted); }
+.person { margin-top: 12px; border-top: 2px solid var(--accent); }
+.person > summary { cursor: pointer; list-style: none; padding: 0 4px; color: var(--accent); }
+.person > summary::-webkit-details-marker { display: none; }
+.person > summary::before { content: '▸'; flex: 0 0 16px; }
+.person[open] > summary::before { content: '▾'; }
+h3.cat { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 2px 6px; }
+.row-actions { flex-wrap: wrap; }
+.who-panel { flex: 1 0 100%; border-top: 1px solid var(--line); padding-top: 10px; }
+.who-panel h3 { margin: 10px 0 6px; }
+.who-panel .chip { min-height: 44px; font-size: 15px; padding: 4px 14px; }
+.who-panel > button { margin-top: 10px; }
+.who-panel p { margin: 8px 0; font-size: 15px; }
+.notice.ask { margin-top: 12px; }
+.ask .chips { margin-bottom: 4px; }
+.person-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
+.person-form > input { flex: 1 1 140px; width: auto; min-width: 0; }
+.person-row { border-top: 1px solid var(--line); }
+.person-row > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
+.person-row > summary small { color: var(--muted); }
+.person-row > summary .name { overflow-wrap: anywhere; font-weight: 600; }
+.person-edit { display: flex; align-items: center; gap: 12px; }
+.person-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.person-row input.mono { margin-bottom: 8px; }
+.person-row > div:last-child:not(:empty) { padding-bottom: 12px; }
 /* standard sets */
-.sets-open { margin: 10px 0; }
+.sets-open { margin: 10px 0 0; }
 .sets-open span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sets { padding-top: 10px; }
 .sets-done { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); min-height: 52px; margin-top: 24px; }

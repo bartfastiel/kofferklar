@@ -4,7 +4,7 @@
 import { BASE, KINDS, QUESTIONS, tagLabel, type Option } from '../data/questions.ts';
 import type { Answers, Trip } from '../data/types.ts';
 import { plan, progress, tagsOf } from '../plan.ts';
-import { items } from '../state.ts';
+import { items, people } from '../state.ts';
 import { chips } from '../ui/chips.ts';
 import { h } from '../ui/dom.ts';
 
@@ -46,7 +46,7 @@ export function setsView(now: () => Trip, change: (c: (a: Answers) => Answers) =
     const tags = tagsOf(t.answers);
     nights.textContent = nightsText(t.answers.nights);
     for (const g of groups) g.el.hidden = !!g.q.when && !g.q.when(tags);
-    const n = progress(plan(items(), t)).total;
+    const n = progress(plan(items(), t, people())).total;
     done.textContent = n ? `Fertig · ${n === 1 ? '1 Eintrag' : n + ' Einträge'}` : 'Fertig';
   }
   update();

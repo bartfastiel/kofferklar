@@ -4,10 +4,10 @@
 // never sync. Every change sets `updated`; deleting leaves a tombstone ({id, deleted: true}) so other devices learn
 // about it.
 import { mergeTrips } from './merge.ts';
-import type { Base, Item, Trip } from './types.ts';
+import type { Base, Item, Person, Trip } from './types.ts';
 
-export type StoreName = 'items' | 'trips';
-export const STORES: StoreName[] = ['items', 'trips'];
+export type StoreName = 'items' | 'trips' | 'people';
+export const STORES: StoreName[] = ['items', 'trips', 'people'];
 
 let name = 'kofferklar-local';
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -44,14 +44,21 @@ export function onLocalChange(fn: () => void): void {
 function open(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(name, 1);
-      req.onupgradeneeded = () => {
+      const req = indexedDB.open(name, 2);
+      req.onupgradeneeded = (e) => {
         const db = req.result;
         for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+        // the older app skipped records of a store it did not know: fetch everything once more
+        if (e.oldVersion === 1) (req.transaction as IDBTransaction).objectStore('meta').delete('cursor');
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // a newer app in another tab must not wait for this one
+        req.result.onversionchange = () => req.result.close();
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('Kofferklar ist noch in einem anderen Tab offen. Bitte dort schließen und hier neu laden.'));
     });
   }
   return dbPromise;
@@ -140,14 +147,15 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
 export interface DataSet {
   items: Item[];
   trips: Trip[];
+  people: Person[];
 }
 
 export async function loadAll(): Promise<DataSet> {
   const db = await open();
   const tx = db.transaction(STORES, 'readonly');
   const get = <T extends Base>(store: StoreName) => request(tx.objectStore(store).getAll() as IDBRequest<T[]>).then((rows) => rows.filter((r) => !r.deleted));
-  const [items, trips] = await Promise.all([get<Item>('items'), get<Trip>('trips')]);
-  return { items, trips };
+  const [items, trips, people] = await Promise.all([get<Item>('items'), get<Trip>('trips'), get<Person>('people')]);
+  return { items, trips, people };
 }
 
 export const newId = (): string => {

@@ -2,13 +2,13 @@
 // priority keeps the essentials on top. It is written into an empty database once, after that the list belongs to Daniel.
 export const SEED = `
 # Dokumente & Geld
-Personalausweis | 1
-Geldbörse mit Bargeld | 1
-Bank- und Kreditkarte | 1
-Krankenversicherungskarte | 1 | nacht, ausland
-Führerschein | 1 | auto
+Personalausweis @erwachsene | 1
+Geldbörse mit Bargeld @erwachsene | 1
+Bank- und Kreditkarte @erwachsene | 1
+Krankenversicherungskarte @alle | 1 | nacht, ausland
+Führerschein @erwachsene | 1 | auto
 Fahrzeugschein | 2 | auto+ausland
-Reisepass | 1 | welt | | | Gültigkeit prüfen, oft 6 Monate über das Reiseende hinaus
+Reisepass @alle | 1 | welt | | | Gültigkeit prüfen, oft 6 Monate über das Reiseende hinaus
 Visum oder Einreisegenehmigung | 1 | welt | | | rechtzeitig vorher prüfen
 Bordkarte | 1 | flug | | | auch in der App der Fluggesellschaft
 Fahrkarten | 1 | bahn
@@ -18,14 +18,14 @@ Auslandskrankenversicherung | 2 | welt
 Fremdwährung | 2 | welt
 Fischereischein | 1 | angeln
 Gewässerkarte oder Angelerlaubnis | 1 | angeln | | | vorher für das Gewässer besorgen, im Ausland die Regeln vor Ort prüfen
-Skipass | 2 | wintersport
+Skipass @alle | 2 | wintersport
 Reiseunterlagen der Firma | 2 | dienstreise
 Visitenkarten | 3 | dienstreise
-Impfpass | 3 | welt
+Impfpass @alle | 3 | welt
 Kopien der Dokumente (digital) | 3 | ausland
 
 # Elektronik
-Handy | 1
+Handy @erwachsene | 1
 Ladegerät und Kabel fürs Handy | 1 | nacht
 Powerbank | 2 | | | | im Flugzeug nur im Handgepäck
 Ladekabel fürs Handy im Auto | 2 | auto
@@ -40,59 +40,59 @@ Kamera | 3 | urlaub
 E-Book-Reader | 3 | urlaub+nacht, flug
 
 # Kleidung
-Unterhosen | 1 | nacht | | Tag +1 max 8
-Socken | 1 | nacht | | Tag +1 max 8
-T-Shirts | 1 | nacht | | Tag max 7
-Hosen | 2 | nacht | | Tag /3 max 3
-Pullover oder Fleece | 2 | nacht, kalt, mild | | Tag /4 max 2
+Unterhosen @alle | 1 | nacht | | Tag +1 max 8
+Socken @alle | 1 | nacht | | Tag +1 max 8
+T-Shirts @alle | 1 | nacht | | Tag max 7
+Hosen @alle | 2 | nacht | | Tag /3 max 3
+Pullover oder Fleece @alle | 2 | nacht, kalt, mild | | Tag /4 max 2
 Hemden | 1 | dienstreise+nacht | | Tag max 5
-Schlafsachen | 2 | nacht
-Gürtel | 2 | nacht
-Jacke | 1 | kalt, mild
-Regenjacke | 1 | regen, wandern, angeln
-Kurze Hosen | 2 | warm+nacht | | Tag /3 max 3
-Sonnenhut oder Kappe | 2 | warm, baden, angeln
-Mütze | 1 | kalt
-Schal | 2 | kalt
-Handschuhe | 1 | kalt
-Thermounterwäsche | 2 | kalt+angeln, kalt+wandern, wintersport
-Anzug oder schicke Kleidung | 1 | festlich
+Schlafsachen @alle | 2 | nacht
+Gürtel @erwachsene | 2 | nacht
+Jacke @alle | 1 | kalt, mild
+Regenjacke @alle | 1 | regen, wandern, angeln
+Kurze Hosen @alle | 2 | warm+nacht | | Tag /3 max 3
+Sonnenhut oder Kappe @alle | 2 | warm, baden, angeln
+Mütze @alle | 1 | kalt
+Schal @alle | 2 | kalt
+Handschuhe @alle | 1 | kalt
+Thermounterwäsche @alle | 2 | kalt+angeln, kalt+wandern, wintersport
+Anzug oder schicke Kleidung @alle | 1 | festlich
 Krawatte | 3 | festlich
 Sakko | 3 | dienstreise
 Beutel für Schmutzwäsche | 3 | nacht
 Waschmittel in der Reisetube | 3 | lang
 
 # Schuhe
-Zweites Paar Schuhe | 2 | nacht
-Hausschuhe | 3 | nacht
+Zweites Paar Schuhe @alle | 2 | nacht
+Hausschuhe @alle | 3 | nacht
 Gummistiefel | 1 | angeln, zelt+regen
-Wanderschuhe | 1 | wandern
-Winterstiefel | 1 | kalt
-Schicke Schuhe | 2 | festlich, dienstreise
+Wanderschuhe @alle | 1 | wandern
+Winterstiefel @alle | 1 | kalt
+Schicke Schuhe @alle | 2 | festlich, dienstreise
 Laufschuhe | 1 | sport
 
 # Bad & Hygiene
 Kulturbeutel | 2 | nacht
-Zahnbürste | 1 | nacht
+Zahnbürste @alle | 1 | nacht
 Zahnpasta | 1 | nacht
 Zahnseide | 3 | nacht
 Rasierer | 1 | nacht
 Rasierschaum | 1 | nacht | | | im Handgepäck höchstens 100 ml
 Aftershave | 3 | nacht
-Deo | 1 | nacht
+Deo @erwachsene | 1 | nacht
 Duschgel und Shampoo | 2 | nacht
 Kamm oder Bürste | 2 | nacht
 Nagelknipser | 3 | lang
 Ohrstöpsel | 3 | nacht, flug
 Taschentücher | 2
-Handtuch | 2 | ferienwohnung, zelt, sport
+Handtuch @alle | 2 | ferienwohnung, zelt, sport
 Durchsichtiger Beutel für Flüssigkeiten | 1 | handgepaeck | | | Behälter bis 100 ml, Beutel bis 1 l
 Sonnencreme | 1 | warm, baden, wintersport
-Sonnenbrille | 2 | warm, baden, wintersport
+Sonnenbrille @alle | 2 | warm, baden, wintersport
 Lippenpflege | 3 | kalt, wintersport
 
 # Gesundheit
-Eigene Medikamente | 1
+Eigene Medikamente @alle | 1
 Reiseapotheke | 2 | nacht | | | Schmerzmittel, Pflaster, Mittel gegen Durchfall
 Mückenschutz | 2 | warm+angeln, warm+wandern, zelt
 Zeckenzange | 3 | wandern, angeln, zelt
@@ -136,30 +136,30 @@ Feuerzeug | 3 | angeln+flug, zelt+flug | | | ein normales Feuerzeug am Körper i
 Thermoskanne | 3 | angeln, kalt+wandern
 
 # Wintersport
-Ski oder Snowboard | 1 | wintersport
-Skischuhe | 1 | wintersport
-Skihelm | 1 | wintersport
-Skibrille | 1 | wintersport
-Skihose | 1 | wintersport
-Skijacke | 1 | wintersport
-Skihandschuhe | 1 | wintersport
-Skisocken | 2 | wintersport | | Tag /2 max 4
-Halstuch | 2 | wintersport
+Ski oder Snowboard @alle | 1 | wintersport
+Skischuhe @alle | 1 | wintersport
+Skihelm @alle | 1 | wintersport
+Skibrille @alle | 1 | wintersport
+Skihose @alle | 1 | wintersport
+Skijacke @alle | 1 | wintersport
+Skihandschuhe @alle | 1 | wintersport
+Skisocken @alle | 2 | wintersport | | Tag /2 max 4
+Halstuch @alle | 2 | wintersport
 Rückenprotektor | 3 | wintersport
 
 # Baden & Strand
-Badehose | 1 | baden
-Strandtuch | 1 | baden
-Badeschlappen | 2 | baden, zelt
+Badehose @alle | 1 | baden
+Strandtuch @alle | 1 | baden
+Badeschlappen @alle | 2 | baden, zelt
 Wasserdichte Handyhülle | 3 | baden
-Schwimmbrille | 3 | baden
+Schwimmbrille @alle | 3 | baden
 Sonnenschirm | 3 | baden+auto
 
 # Draußen & Camping
 Zelt | 1 | zelt
-Isomatte | 1 | zelt
-Schlafsack | 1 | zelt
-Kopfkissen | 3 | zelt
+Isomatte @alle | 1 | zelt
+Schlafsack @alle | 1 | zelt
+Kopfkissen @alle | 3 | zelt
 Heringe und Hammer | 2 | zelt
 Stirnlampe | 2 | zelt, angeln, wandern+nacht
 Campingkocher und Gas | 2 | zelt | flug | | Gaskartuschen dürfen nicht ins Flugzeug
@@ -168,22 +168,22 @@ Spülmittel und Schwamm | 3 | zelt
 Wäscheleine | 3 | zelt, lang
 Müllbeutel | 3 | angeln, zelt
 Rucksack | 1 | wandern
-Trinkflasche | 2 | wandern, sport, radtour, ausflug, angeln
+Trinkflasche @alle | 2 | wandern, sport, radtour, ausflug, angeln
 Proviant | 2 | wandern, ausflug, angeln
 Offline-Karten aufs Handy | 3 | wandern, radtour, welt
 
 # Sport
 Sportkleidung | 1 | sport
-Fahrradhelm | 1 | radtour, fahrrad
+Fahrradhelm @alle | 1 | radtour, fahrrad
 Fahrradschloss | 1 | radtour, fahrrad
 Flickzeug und Pumpe | 2 | radtour, fahrrad
 Fahrradlicht | 2 | radtour, fahrrad
 Radhose | 3 | radtour
 
 # Kinder
-Kleidung für die Kinder | 1 | kinder+nacht | | | wie oben, je Kind
+Kleidung für die Kinder | 1 | kinder+nacht | personen | | wie oben, je Kind
 Ausweise der Kinder | 1 | kinder+ausland
-Kuscheltier | 1 | kinder+nacht
+Kuscheltier @kinder | 1 | kinder+nacht
 Medikamente für die Kinder | 2 | kinder+nacht | | | Fieber, Schmerzen, Pflaster
 Spiele und Bücher | 2 | kinder
 Snacks für die Kinder | 2 | kinder
@@ -195,7 +195,7 @@ Koffer oder Reisetasche | 1 | nacht
 Tagesrucksack | 2 | urlaub+nacht, ausflug
 Snacks und Getränk für die Fahrt | 2 | auto, bahn, flug
 Regenschirm | 2 | regen
-Nackenkissen | 3 | flug
+Nackenkissen @alle | 3 | flug
 Kofferschloss | 3 | flug
 Kofferwaage | 3 | flug
 Warnwesten | 2 | auto+ausland | | | in vielen Ländern Pflicht, je Person

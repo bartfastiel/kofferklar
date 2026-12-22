@@ -16,10 +16,13 @@ nur in der Server-Konfiguration und in den Actions-Secrets (Logs sind öffentlic
 npm run dev                  # nur Oberfläche, lokaler Modus ohne Server (Startliste lokal)
 npm run local                # mit echtem Backend auf :4180, Daten in .local/data, Einladungslink beim ersten Start
 npm run typecheck | test | build | e2e
+E2E_PORT=4181 npx playwright test list.spec   # eigener Server und eigene Daten: mehrere Dateien gleichzeitig
 node tools/icons.mjs         # PNG-Symbole aus public/icon.svg
 tools/kk.sh items            # ganze Liste im Textformat (docs/list-format.md) vom Server
 tools/kk.sh import [--probe] < liste.txt   # neue Gegenstände einspielen (vorhandene Namen bleiben unberührt)
 tools/kk.sh remove <name>    # Gegenstand aus der Sammlung löschen
+tools/kk.sh who < zeilen.txt # für wen vorhandene Gegenstände sind: je Zeile „Name @alle“ (@erwachsene, @kinder, @gemeinsam, @<Person>)
+tools/kk.sh people          # Personen mit und ohne Zugang
 tools/kk.sh trips | invite --name … | users | audit | backup <datei>
 tools/deploy.sh              # nur im Notfall: von Hand ausrollen (sonst übernimmt das GitHub Actions)
 ```
@@ -28,7 +31,7 @@ tools/deploy.sh              # nur im Notfall: von Hand ausrollen (sonst überni
 
 Gerüst wie Liederbuch und Herdgang (`../liederbuch`, `../rezepteapp`): Vanilla TypeScript, esbuild, `node --test`,
 Playwright. Anmeldung nur per Einladungslink und Passkey (`server/webauthn.ts`, Cookie `__Host-kk`), Caddy
-`forward_auth`. Local-first: IndexedDB (`src/data/store.ts`), Abgleich über `/api/records` (Stores `items`, `trips`,
+`forward_auth`. Local-first: IndexedDB (`src/data/store.ts`), Abgleich über `/api/records` (Stores `items`, `trips`, `people`,
 neuere Änderung gewinnt, Löschen als Grabstein).
 
 ```
@@ -37,9 +40,10 @@ src/data/types.ts       Item (when: Gruppen von Tags, ODER über Gruppen, UND in
 src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal in eine leere Datenbank (server/seed.ts)
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
-src/views/              wizard (Konfigurator), trip (Packliste), list (Startansicht, Trip mit free: Getipptes plus gewählte Standardsets), sets (Auswahl der Standardsets), item (Etwas fehlt / Bearbeiten), items, home, settings
+src/views/              wizard (Konfigurator), trip (Packliste), list (Startansicht, Trip mit free: Getipptes plus gewählte Standardsets), sets (Auswahl der Standardsets), people (wer mitkommt; Personen verwalten und einladen), item (Etwas fehlt / Bearbeiten), items, home, settings
 src/live.ts             Verbindung zu server/live.ts (WebSocket /api/ws): wer ist da, in welcher Liste; Anstoß zum Abgleich
 src/data/merge.ts       führt zwei Fassungen einer Reise zusammen (Server und Geräte), je Haken und Feld gilt das Spätere
+server/people.ts        Person und Konto gehören über dieselbe id zusammen
 server/                 app.ts (Anmeldung, Sitzungen, Abgleich), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
 ```
 
@@ -51,9 +55,17 @@ Verknüpfung; solche Sitzungen enden nach 12 Stunden. Die eigene Anmeldung bleib
 Push (`server/push.ts`, nur mit `NTFY_URL` und `NTFY_TOKEN`): leise, gebündelt, nur wenn jemand anderes etwas ergänzt und
 kein Besitzer die App offen hat. Mehr soll nicht aufs Handy.
 
+**Personen** (Store `people`) reisen mit, mit oder ohne Zugang. Eine Einladung gibt einer Person ein Konto mit derselben
+id, auch Jahre später; jedes Konto ist auch eine Person. `Item.who` sagt, wessen Sache etwas ist (`*`, `adults`, `kids`
+oder Personen; fehlt = gemeinsam). Hat eine Liste `people`, rechnet `plan` Persönliches je Person aus, Haken und
+Ausgelassenes stehen dann unter `<Gegenstand>@<Person>` (`tickKey`). Ohne `people` bleibt alles wie zuvor. Personen gibt
+es nur in der Listenansicht (`free`), nicht in Reisen aus dem Konfigurator.
+
 ## Regeln
 
 - Reisen nur über `changeTrip` ändern, nie einen gemerkten Stand speichern: Sonst gehen Haken anderer verloren.
+- Ein Einladungslink für eine Person (`person_id`) darf nie in ein bestehendes Konto führen; dafür gibt es `user_id`.
+- Neuer Store: Version in `src/data/store.ts` erhöhen und den Cursor zurücksetzen, sonst fehlen alten Geräten Datensätze.
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.
 - Nur relative Pfade in der App; Navigation über den Hash (`src/nav.ts`). CSP ohne `unsafe-inline`: keine `style`-Attribute.
 - Das Portal (`../portal`) zeigt eine Kopie des Symbols und soll immer passen (Daniel, 2026-12-12): Ändert sich

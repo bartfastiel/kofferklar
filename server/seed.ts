@@ -3,7 +3,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { parseList, seedId, type ParsedItem } from '../src/data/listformat.ts';
 import { SEED } from '../src/data/seed.ts';
-import { nextReceived } from './app.ts';
+import type { Item } from '../src/data/types.ts';
+import { nextReceived } from './db.ts';
 
 /** inserts items as records; existing ids (also deleted ones) are left alone. Returns the number written. */
 export function insertItems(db: DatabaseSync, items: (ParsedItem & { id: string })[], now = Date.now()): number {
@@ -24,6 +25,14 @@ export function insertItems(db: DatabaseSync, items: (ParsedItem & { id: string 
     throw err;
   }
   return n;
+}
+
+/** for whom an existing item is (Item.who); an empty list: shared */
+export function setWho(db: DatabaseSync, item: Item, who: string[], now = Date.now()): void {
+  const next: Item = { ...item, updated: Math.max(now, (item.updated || 0) + 1) };
+  if (who.length) next.who = who;
+  else delete next.who;
+  db.prepare("UPDATE records SET json = ?, updated = max(?, updated + 1), received = ? WHERE store = 'items' AND id = ? AND deleted = 0").run(JSON.stringify(next), next.updated as number, nextReceived(db, now), item.id);
 }
 
 /** deletes an item the way a device does: a newer tombstone that the next sync hands out */

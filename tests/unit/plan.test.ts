@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatList, parseList, seedId } from '../../src/data/listformat.ts';
 import { SEED } from '../../src/data/seed.ts';
-import type { Answers, Item, Trip } from '../../src/data/types.ts';
+import type { Answers, Item, Person, Trip } from '../../src/data/types.ts';
 import { count, defaultTitle, matches, plan, progress, tagsOf } from '../../src/plan.ts';
 import { tagLabel } from '../../src/data/questions.ts';
 
@@ -103,4 +103,36 @@ test('the list format round-trips and reports mistakes', () => {
 test('default title', () => {
   assert.equal(defaultTitle({ kind: 'urlaub', nights: 7, pick: { activities: ['angeln', 'wandern'] } }, tagLabel), 'Urlaub · 7 Nächte · Angeln, Wandern');
   assert.equal(defaultTitle({ kind: 'dienstreise', nights: 0, pick: { dest: ['eu'] } }, tagLabel), 'Dienstreise · ohne Übernachtung · EU-Ausland');
+});
+
+const mum: Person = { id: 'mum', name: 'Mama', created: 1 };
+const dad: Person = { id: 'dad', name: 'Papa', created: 2 };
+const sam: Person = { id: 'sam', name: 'Samuel', kid: true, created: 3 };
+const everyone = [mum, dad, sam];
+const thing = (id: string, extra: Partial<Item> = {}): Item => ({ id, name: id, category: 'Sonstiges', priority: 2, when: [], unless: [], created: 0, ...extra });
+const lines = (list: Item[], t: Trip) => plan(list, t, everyone).flatMap((s) => s.lines).map((l) => l.item.id + ':' + (l.person ? l.person.id : '') + (l.checked ? '!' : '') + (l.skipped ? '-' : '')).sort();
+
+test('people: own things once per person, shared ones once; ticks and skips are per person', () => {
+  const list = [thing('brush', { who: ['*'] }), thing('razor', { who: ['dad'] }), thing('belt', { who: ['adults'] }), thing('mud', { who: ['kids'] }), thing('cable'), thing('family', { unless: ['personen'] })];
+  const t = trip({}, { people: ['sam', 'mum'], checked: { 'brush@sam': true, brush: true, cable: true }, skipped: { 'belt@mum': true } });
+  // dad stays at home, and so does his razor
+  assert.deepEqual(lines(list, t), ['belt:mum-', 'brush:mum', 'brush:sam!', 'cable:!', 'mud:sam']);
+  assert.deepEqual(progress(plan(list, t, everyone)), { done: 2, total: 4, missingEssential: 0 });
+  // without people, or with deleted ones only, the list is as it always was
+  for (const people of [undefined, [], ['gone']]) assert.deepEqual(lines(list, { ...t, people }), ['belt:', 'brush:!', 'cable:!', 'family:', 'mud:', 'razor:']);
+});
+
+test('people: what is typed for one person hides only their line of a set; nothing typed gets lost', () => {
+  const list = [thing('Buch', { who: ['*'] }), thing('t', { name: 'buch', trip: 't1', who: ['sam'] }), thing('u', { trip: 't1', who: ['dad'] })];
+  const t = trip({}, { free: true, people: ['sam', 'mum'] });
+  t.answers.pick.base = ['immer'];
+  assert.deepEqual(lines(list, t), ['Buch:mum', 't:sam', 'u:']);
+});
+
+test('the list format keeps for whom something is', () => {
+  const p = parseList('Zahnbürste @alle | 1 | nacht\nMatschhose @kinder\nPost @irgendwer');
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.items.map((i) => [i.name, i.who]), [['Zahnbürste', ['*']], ['Matschhose', ['kids']], ['Post @irgendwer', undefined]]);
+  assert.deepEqual(parseList(formatList(p.items)).items, p.items);
+  assert.match(formatList([{ ...p.items[0], who: ['dad'] }]), /Zahnbürste @alle/);
 });

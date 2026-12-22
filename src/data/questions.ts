@@ -105,6 +105,7 @@ export const DERIVED: Option[] = [
   { tag: 'nacht', label: 'Übernachtung' },
   { tag: 'lang', label: 'Ab 5 Nächten' },
   { tag: 'ausland', label: 'Ausland' },
+  { tag: 'personen', label: 'Personen gewählt' },
 ];
 
 const ALL: Option[] = [...KINDS, ...DERIVED, ...QUESTIONS.flatMap((q) => q.options)];

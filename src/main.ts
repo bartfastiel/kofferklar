@@ -3,7 +3,7 @@ import type { Trip } from './data/types.ts';
 import { others, startLive, tellPlace, type Person } from './live.ts';
 import { current, lastTrip, link, rememberTrip } from './nav.ts';
 import { plan } from './plan.ts';
-import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
+import { blankList, item, items, people, reload, seedLocal, trip } from './state.ts';
 import { initSync, onStatus, syncInfo } from './sync.ts';
 import { clear, h, toast } from './ui/dom.ts';
 import { homeView } from './views/home.ts';
@@ -98,7 +98,7 @@ function show(): void {
 function lines(): Map<string, string> {
   const t = current().route === 'trip' ? trip(current().id) : undefined;
   const out = new Map<string, string>();
-  if (t) for (const s of plan(items(), t)) for (const l of s.lines) if (!l.skipped) out.set(l.item.id, l.item.name + (l.checked ? '\n1' : ''));
+  if (t) for (const s of plan(items(), t, people())) for (const l of s.lines) if (!l.skipped) out.set(l.key, l.item.name + (l.checked ? '\n1' : ''));
   return out;
 }
 

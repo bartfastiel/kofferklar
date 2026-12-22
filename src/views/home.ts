@@ -3,11 +3,11 @@ import type { Trip } from '../data/types.ts';
 import { othersIn } from '../live.ts';
 import { link } from '../nav.ts';
 import { plan, progress } from '../plan.ts';
-import { items, trips } from '../state.ts';
+import { items, people, trips } from '../state.ts';
 import { add, fmtDate, h } from '../ui/dom.ts';
 
 function card(t: Trip): HTMLElement {
-  const p = progress(plan(items(), t));
+  const p = progress(plan(items(), t, people()));
   const here = othersIn(t.id).map((x) => x.name);
   return h(
     'li',

@@ -1,5 +1,5 @@
 // HTTP layer: passkey sign-in with invite links, sessions, the check for Caddy (forward_auth), sync of the records
-// (items, trips), invites and people. Taken from Liederbuch (itself from Herdgang), without tenants and push.
+// (items, trips, people), invites and members. Taken from Liederbuch (itself from Herdgang), without tenants and push.
 //
 // Conventions: errors as {"error": {"code", "message"}} (messages in German, they are shown in the app), fields in
 // snake_case, times in milliseconds. Every changing request needs a matching Origin header. Session cookie `__Host-kk`
@@ -13,7 +13,9 @@ import { extname, join, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { mergeTrips } from '../src/data/merge.ts';
 import type { Trip } from '../src/data/types.ts';
+import { nextReceived } from './db.ts';
 import { createLive } from './live.ts';
+import { ensurePeople, personRecord } from './people.ts';
 import { createPush, type PushConfig } from './push.ts';
 import { beginSignOn, clearFlowCookie, finishSignOn, FLOW_COOKIE, PORTAL_SESSION_TTL, type PortalConfig, type PortalPerson } from './portal.ts';
 import { b64url, verifyAssertion, verifyRegistration } from './webauthn.ts';
@@ -37,7 +39,7 @@ export interface Config {
 export const SESSION_COOKIE = '__Host-kk';
 const SESSION_TTL = 90 * 24 * 3600 * 1000;
 const CHALLENGE_TTL = 5 * 60 * 1000;
-export const STORES = ['items', 'trips'];
+export const STORES = ['items', 'trips', 'people'];
 export const ROLES = ['owner', 'editor', 'reader'];
 /** reachable without a session (sign-in page, icons, manifest) */
 const PUBLIC_PATHS = /^\/(login\/.*|icon[^/]*\.(svg|png)|manifest\.webmanifest|robots\.txt|favicon\.ico)$/;
@@ -71,12 +73,8 @@ interface Invite {
   role: string;
   name: string | null;
   user_id: string | null;
-}
-
-/** next value for records.received: strictly increasing, also across the CLI writing into the same database */
-export function nextReceived(db: DatabaseSync, now: number): number {
-  const r = db.prepare('SELECT max(received) AS m FROM records').get() as { m: number | null };
-  return Math.max(now, Number(r.m || 0) + 1);
+  /** gives this person an account of the same id */
+  person_id: string | null;
 }
 
 export function createApp(cfg: Config) {
@@ -189,6 +187,8 @@ export function createApp(cfg: Config) {
     return { challenge, userId: userId || null, invite_hash: row.invite_hash };
   }
 
+  const activeUser = (id: string) => !!db.prepare('SELECT 1 FROM users WHERE id = ? AND disabled = 0').get(id);
+
   function validInvite(code: unknown): Invite {
     if (typeof code !== 'string' || !code) throw new HttpError(404, 'invite_invalid', 'Die Einladung ist ungültig oder abgelaufen.');
     const hash = sha256hex(code);
@@ -198,7 +198,14 @@ export function createApp(cfg: Config) {
       const u = db.prepare('SELECT disabled FROM users WHERE id = ?').get(row.user_id) as { disabled: number } | undefined;
       if (!u || u.disabled) throw new HttpError(404, 'invite_invalid', 'Die Einladung ist ungültig oder abgelaufen.');
     }
-    return { hash, role: row.role, name: row.name, user_id: row.user_id };
+    let name = row.name;
+    if (row.person_id) {
+      // deleted in the meantime, or in already through another link: this one is void
+      const p = personRecord(db, row.person_id);
+      if (!p || activeUser(row.person_id)) throw new HttpError(404, 'invite_invalid', 'Die Einladung ist ungültig oder abgelaufen.');
+      name = text(p.name, 40) || row.name;
+    }
+    return { hash, role: row.role, name, user_id: row.user_id, person_id: row.person_id };
   }
 
   async function raw(req: IncomingMessage, limit: number): Promise<Buffer> {
@@ -269,6 +276,12 @@ export function createApp(cfg: Config) {
       const name = text(b.name, 40);
       if (!name) throw new HttpError(400, 'bad_request', 'Bitte einen Namen angeben.');
       db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, s.userId);
+      const p = personRecord(db, s.userId);
+      if (p && p.name !== name) {
+        const t = now();
+        db.prepare("UPDATE records SET json = ?, updated = max(?, updated + 1), received = ? WHERE store = 'people' AND id = ?").run(JSON.stringify({ ...p, name }), t, nextReceived(db, t), s.userId);
+        live.changed();
+      }
       live.recheck();
       json(res, 200, { ok: true, name });
     },
@@ -285,11 +298,16 @@ export function createApp(cfg: Config) {
       const b = await body(req, 4096);
       const r = typeof b.role === 'string' && ROLES.indexOf(b.role) >= 0 ? b.role : 'reader';
       const userId = typeof b.user_id === 'string' && b.user_id ? b.user_id : undefined;
-      const name = text(b.name, 40);
+      const personId = typeof b.person_id === 'string' && b.person_id ? b.person_id : undefined;
+      const person = personId ? personRecord(db, personId) : null;
+      if (personId && !person) throw new HttpError(404, 'not_found', 'Diese Person gibt es nicht (mehr).');
+      // never a link into an account that exists: that takes `user_id`, on purpose
+      if (personId && activeUser(personId)) throw new HttpError(409, 'has_access', 'Diese Person hat schon Zugang.');
+      const name = text(person ? person.name : b.name, 40);
       if (!userId && !name) throw new HttpError(400, 'bad_request', 'Bitte einen Namen angeben.');
       let inv;
       try {
-        inv = createInvite(db, { name, userId, role: r, createdBy: s.userId, now: now() });
+        inv = createInvite(db, { name, userId, personId, role: r, createdBy: s.userId, now: now() });
       } catch (err) {
         throw new HttpError(400, 'bad_request', (err as Error).message);
       }
@@ -312,7 +330,7 @@ export function createApp(cfg: Config) {
       if (b.user_id === s.userId) throw new HttpError(400, 'bad_request', 'Den eigenen Zugang bitte nicht entfernen.');
       const id = String(b.user_id);
       db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id);
-      db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR created_by = ?)').run(id, id);
+      db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR person_id = ? OR created_by = ?)').run(id, id, id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
       audit('member_removed', s.userId, clientIp(req), id);
       live.recheck();
@@ -323,10 +341,10 @@ export function createApp(cfg: Config) {
       throttleStart(req);
       const b = await body(req, 64 * 1024);
       const inv = validInvite(b.invite);
-      const userId = inv.user_id || randomUUID();
+      const userId = inv.user_id || inv.person_id || randomUUID();
       const name = inv.user_id ? (db.prepare('SELECT name FROM users WHERE id = ?').get(userId) as { name: string }).name : inv.name || 'Gast';
       const c = newChallenge('register', inv.hash, userId);
-      const existing = db.prepare('SELECT id FROM credentials WHERE user_id = ?').all(userId) as { id: string }[];
+      const existing = (inv.user_id ? db.prepare('SELECT id FROM credentials WHERE user_id = ?').all(userId) : []) as { id: string }[];
       json(res, 200, {
         challenge_id: c.id,
         name,
@@ -370,7 +388,15 @@ export function createApp(cfg: Config) {
       const userId = ch.userId;
       db.exec('BEGIN');
       try {
-        if (!inv.user_id) db.prepare('INSERT INTO users (id, name, role, created) VALUES (?, ?, ?, ?)').run(userId, inv.name || 'Gast', inv.role, now());
+        if (!inv.user_id) {
+          // access was taken away before and is given again: nothing of the old account comes back to life
+          db.prepare('DELETE FROM credentials WHERE user_id = ?').run(userId);
+          db.prepare('DELETE FROM portal_links WHERE user_id = ?').run(userId);
+          db.prepare(
+            'INSERT INTO users (id, name, role, created) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, role = excluded.role, disabled = 0',
+          ).run(userId, inv.name || 'Gast', inv.role, now());
+          ensurePeople(db, now());
+        }
         db.prepare('INSERT INTO credentials (id, user_id, jwk, alg, sign_count, label, created) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
           v.credentialId,
           userId,
@@ -386,6 +412,7 @@ export function createApp(cfg: Config) {
         db.exec('ROLLBACK');
         throw err;
       }
+      if (!inv.user_id) live.changed();
       audit('register_ok', userId, ip, v.credentialId.slice(0, 12));
       startSession(res, userId, req);
       json(res, 200, { ok: true });
@@ -504,6 +531,7 @@ export function createApp(cfg: Config) {
       let accepted = 0;
       let rejected = 0;
       const added = new Map<string, string[]>();
+      let renamed = false;
       const get = db.prepare('SELECT json, updated, deleted FROM records WHERE store = ? AND id = ?');
       const put = db.prepare(
         'INSERT INTO records (store, id, json, updated, received, deleted) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (store, id) DO UPDATE SET json = excluded.json, updated = excluded.updated, received = excluded.received, deleted = excluded.deleted',
@@ -542,6 +570,9 @@ export function createApp(cfg: Config) {
           }
           put.run(rec.store, rec.id, serial, updated, received++, rec.deleted ? 1 : 0);
           accepted++;
+          // one name for the person and the account
+          const called = rec.store === 'people' && data ? text((data as { name?: unknown }).name, 40) : '';
+          if (called && db.prepare('UPDATE users SET name = ? WHERE id = ? AND name <> ?').run(called, rec.id, called).changes) renamed = true;
         }
         db.exec('COMMIT');
       } catch (err) {
@@ -549,6 +580,7 @@ export function createApp(cfg: Config) {
         throw err;
       }
       if (accepted) live.changed();
+      if (renamed) live.recheck();
       if (push && !live.present('owner')) {
         for (const [id, names] of added) {
           const t = get.get('trips', id) as { json: string } | undefined;
@@ -627,7 +659,7 @@ export function createApp(cfg: Config) {
  */
 export function createInvite(
   db: DatabaseSync,
-  opts: { name?: string; userId?: string; role?: string; days?: number; createdBy?: string; now?: number },
+  opts: { name?: string; userId?: string; personId?: string; role?: string; days?: number; createdBy?: string; now?: number },
 ): { code: string; expires: number } {
   const t = opts.now || Date.now();
   if (opts.userId && !db.prepare('SELECT id FROM users WHERE id = ? AND disabled = 0').get(opts.userId)) throw new Error('User not found: ' + opts.userId);
@@ -635,11 +667,12 @@ export function createInvite(
   if (ROLES.indexOf(r) < 0) throw new Error('Unknown role: ' + r);
   const code = b64url(randomBytes(16));
   const expires = t + (opts.days || 14) * 86400000;
-  db.prepare('INSERT INTO invites (code_hash, role, name, user_id, created_by, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO invites (code_hash, role, name, user_id, person_id, created_by, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     sha256hex(code),
     r,
     opts.userId ? null : opts.name || null,
     opts.userId || null,
+    opts.personId || null,
     opts.createdBy || null,
     t,
     expires,

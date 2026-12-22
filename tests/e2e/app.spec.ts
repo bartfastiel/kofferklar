@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
-const BASE = 'http://localhost:4175';
-const env = { ...process.env, DATA_DIR: 'test-results/e2e-data', ORIGIN: BASE };
+const PORT = process.env.E2E_PORT || '4175';
+const BASE = 'http://localhost:' + PORT;
+const env = { ...process.env, DATA_DIR: 'test-results/e2e-data-' + PORT, ORIGIN: BASE };
 const cli = (...args: string[]) => execFileSync('node', ['dist-server/cli.mjs', ...args], { env }).toString();
 const shots = 'test-results/shots/';
 
