@@ -46,6 +46,7 @@ p { margin: 0 0 10px; }
 .center { text-align: center; }
 .mono { font-family: var(--mono); font-size: 14px; }
 .empty { color: var(--muted); text-align: center; padding: 24px 8px; }
+.draft-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
 .hint { color: var(--danger); min-height: 1em; }
 [hidden] { display: none !important; }
 
