@@ -7,7 +7,7 @@ import type { Answers, Item, Person, Trip } from '../data/types.ts';
 import { tellPlace } from '../live.ts';
 import { current, link, rememberTrip } from '../nav.ts';
 import { fold, owners, plan, tally, tickKey, travellers, type Line } from '../plan.ts';
-import { addToList, changeTrip, deleteItem, items, people, saveItem, trip } from '../state.ts';
+import { addToList, changeTrip, deleteItem, items, people, restore, saveItem, trip } from '../state.ts';
 import { account } from '../sync.ts';
 import { chips } from '../ui/chips.ts';
 import { clear, h, toast } from '../ui/dom.ts';
@@ -222,7 +222,7 @@ export function listView(root: HTMLElement, start: Trip): () => void {
     const remove = () =>
       void deleteItem(i.id).then(() => {
         render();
-        toast(i.name + ' entfernt', { label: 'Rückgängig', run: () => void saveItem(i).then(render) });
+        toast(i.name + ' entfernt', { label: 'Rückgängig', run: () => void restore({ items: [i] }).then(render) });
       });
     // from a set: the item itself stays in the collection
     const leave = (on: boolean) => void changeTrip(now(), (t) => skip(t, l.key, on)).then(render);
