@@ -8,6 +8,7 @@ import { byCategory, fold, matches, tagsOf } from '../plan.ts';
 import { changeTrip, deleteItem, item, items, newItem, people, saveItem, trip } from '../state.ts';
 import { chips, describeWhen } from '../ui/chips.ts';
 import { clear, confirmButton, h, segmented, toast } from '../ui/dom.ts';
+import { clearDraft, loadDraft, saveDraft } from '../ui/draft.ts';
 import { whoChips } from '../ui/who.ts';
 
 const PRIOS: { value: string; label: string }[] = [
@@ -95,6 +96,45 @@ function unlessField(selected: string[], onChange: (sel: string[]) => void): HTM
   );
 }
 
+/** keeps the form's state as a draft after every input or tap (the fields' own handlers run first) */
+function keepDraft(form: HTMLElement, key: string, blank: string, state: () => unknown): void {
+  let last = JSON.stringify(state());
+  const keep = () => {
+    const now = JSON.stringify(state());
+    if (now === last) return;
+    last = now;
+    if (now === blank) clearDraft(key);
+    else saveDraft(key, state());
+  };
+  form.addEventListener('input', keep);
+  form.addEventListener('click', keep);
+}
+
+function draftHint(key: string, reopen: () => void): HTMLElement {
+  return h(
+    'div',
+    { class: 'draft-hint muted', role: 'status' },
+    'Entwurf wiederhergestellt',
+    h('button', { type: 'button', class: 'ghost', onclick: () => (clearDraft(key), reopen()) }, 'Verwerfen'),
+  );
+}
+
+interface AddDraft {
+  name: string;
+  category: string;
+  priority: Priority;
+  mode: 'match' | 'always' | 'once';
+  group: string[];
+  unless: string[];
+  qty?: Quantity;
+}
+
+/** an edit draft belongs to the version of the item it started from */
+interface ItemDraft {
+  base?: number;
+  item: Item;
+}
+
 export function addView(root: HTMLElement, tripId: string): void {
   const t = trip(tripId);
   if (!t) return void root.appendChild(h('p', { class: 'empty' }, 'Diese Reise gibt es nicht mehr.'));
@@ -104,16 +144,22 @@ export function addView(root: HTMLElement, tripId: string): void {
   let name = '';
   let category = 'Sonstiges';
   let priority: Priority = 2;
-  let mode: 'match' | 'always' | 'once' = 'match';
+  let mode: AddDraft['mode'] = 'match';
   let group: string[] = acts.length === 1 ? acts.slice() : [];
   let unless: string[] = [];
   let qty: Quantity | undefined;
+  const draftKey = 'add.' + tripId;
+  const state = (): AddDraft => ({ name, category, priority, mode, group, unless, qty });
+  const blank = JSON.stringify(state());
+  const draft = loadDraft<AddDraft>(draftKey);
+  if (draft) ({ name, category, priority, mode, group, unless, qty } = draft);
   const status = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const modeBox = h('div');
 
   const nameInput = h('input', {
     type: 'text',
     list: 'known',
+    value: name,
     maxlength: 80,
     required: true,
     autocomplete: 'off',
@@ -167,6 +213,7 @@ export function addView(root: HTMLElement, tripId: string): void {
       saved = newItem({ name: n, category: category.trim() || 'Sonstiges', priority, when, unless: mode === 'match' ? unless : [], ...(qty ? { qty } : {}), ...(mode === 'once' ? { trip: t!.id } : {}) });
     }
     await saveItem(saved);
+    clearDraft(draftKey);
     // what is added on the spot was usually just packed – or is still missing: leave it open
     await changeTrip(t!, (x) => {
       const skipped = { ...x.skipped };
@@ -177,8 +224,7 @@ export function addView(root: HTMLElement, tripId: string): void {
     toast(mode === 'once' ? `${n}: nur für diese Reise` : `Gemerkt: ${n} – ${describeWhen(saved)}`);
   }
 
-  root.append(
-    h(
+  const form = h(
       'form',
       {
         class: 'form',
@@ -213,8 +259,10 @@ export function addView(root: HTMLElement, tripId: string): void {
       h('details', { class: 'field' }, h('summary', null, 'Menge'), quantityField(qty, (q) => (qty = q))),
       status,
       h('div', { class: 'form-actions' }, h('a', { class: 'button ghost', href: link('trip', t.id) }, 'Abbrechen'), h('button', { type: 'submit', class: 'primary' }, 'Speichern')),
-    ),
-  );
+    );
+  keepDraft(form, draftKey, blank, state);
+  if (draft) root.append(draftHint(draftKey, () => (clear(root), addView(root, tripId))));
+  root.append(form);
   nameInput.focus();
 }
 
@@ -223,6 +271,17 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
   const existing = id ? item(id) : undefined;
   if (id && !existing) return void root.appendChild(h('p', { class: 'empty' }, 'Diesen Gegenstand gibt es nicht mehr.'));
   let it: Item = existing ? JSON.parse(JSON.stringify(existing)) : newItem({ name: '', category: 'Sonstiges', priority: 2, when: [], unless: [] });
+  const draftKey = 'item.' + (id || 'new');
+  const base = existing?.updated;
+  const state = (): ItemDraft => ({ base, item: it });
+  const blank = JSON.stringify(state());
+  let draft = loadDraft<ItemDraft>(draftKey);
+  // changed by someone else (or on another device) in the meantime: the newer version wins
+  if (draft && draft.base !== base) {
+    clearDraft(draftKey);
+    draft = undefined;
+  }
+  if (draft) it = draft.item;
   const status = h('p', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const whenBox = h('div', { class: 'when' });
 
@@ -276,12 +335,12 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
       it = newItem(it);
     }
     await saveItem(it);
+    clearDraft(draftKey);
     location.hash = back;
     toast('Gespeichert: ' + it.name);
   }
 
-  root.append(
-    h(
+  const form = h(
       'form',
       {
         class: 'form',
@@ -299,7 +358,9 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
       h('label', { class: 'field' }, 'Notiz', h('textarea', { rows: 2, maxlength: 300, oninput: (e: Event) => (it.note = (e.target as HTMLTextAreaElement).value.trim()) }, it.note || '')),
       status,
       h('div', { class: 'form-actions' }, h('a', { class: 'button ghost', href: back }, 'Abbrechen'), h('button', { type: 'submit', class: 'primary' }, 'Speichern')),
-      existing ? h('div', { class: 'form-actions' }, confirmButton('Gegenstand löschen', 'Wirklich löschen?', () => void deleteItem(it.id).then(() => (location.hash = back)))) : null,
-    ),
-  );
+      existing ? h('div', { class: 'form-actions' }, confirmButton('Gegenstand löschen', 'Wirklich löschen?', () => void deleteItem(it.id).then(() => (clearDraft(draftKey), (location.hash = back))))) : null,
+    );
+  keepDraft(form, draftKey, blank, state);
+  if (draft) root.append(draftHint(draftKey, () => (clear(root), itemView(root, id, params))));
+  root.append(form);
 }
