@@ -23,6 +23,26 @@ Zweig `optimierung-2026-12`, von `origin/main` (254b298) aus. Nicht gepusht, nic
 Stand: 49 Unit- und Servertests und 18 E2E-Tests laufen, dazu ein E2E-Test für den Wechsel von der bisherigen Version
 (nur mit `OLD_DIST`, siehe unten).
 
+## Nachtrag 23.12.: mehrere Benutzer (Zweig `optimierung-mehrbenutzer`, auf `main` a98f640)
+
+| Punkt | Befund | Test |
+| --- | --- | --- |
+| Personen und Formprüfung | Die Formprüfung dieses Zweigs kannte Personen nicht und hätte sie abgewiesen; jetzt geprüft und angenommen | `server/test/security.test.ts` |
+| Wer kommt mit | Zwei Geräte ändern gleichzeitig die Mitreisenden: eine Änderung ging verloren | `tests/unit/merge-people.test.ts` |
+| Antworten einer Reise | Verschiedene Antworten gleichzeitig geändert: nur die spätere blieb | `tests/unit/merge-answers.test.ts` |
+| Löschen | Rückgängig für Gegenstände, Reisen, Listen und Personen | `tests/e2e/undo.spec.ts` (ohne Personen) |
+| Formulare | „Etwas fehlt?“ und „Bearbeiten“ behalten Eingaben als Entwurf | `tests/e2e/drafts.spec.ts` |
+| Navigation | Aus „Personen verwalten“ zurück in die Liste; Seitentitel je Seite | `tests/e2e/drafts.spec.ts` |
+| Personen | Umbenennen verschluckt keinen Tipp mehr, doppelte Namen abgelehnt, Hinweise ohne Verbindung | keiner |
+
+Noch offen:
+
+- Zwei Personen bearbeiten denselben Gegenstand gleichzeitig: Die spätere Fassung ersetzt die frühere ganz.
+  Plan: `touched` je Feld wie bei Reisen.
+- Wer entfernt wird, kann noch nicht gesendete Änderungen nicht mehr abgeben.
+- Dinge, die nur einer gelöschten Person gehören, fehlen auf Listen mit Mitreisenden.
+- Kommen erst später Personen dazu, wirken Haken bei Dingen je Person wie nicht gesetzt.
+
 ## Nicht übernommen
 
 - CI aus `optimierung` (fc48445): Das Original hat inzwischen eine eigene.
@@ -31,7 +51,7 @@ Stand: 49 Unit- und Servertests und 18 E2E-Tests laufen, dazu ein E2E-Test für 
 
 ## Offen
 
-- Nichts Wichtiges. Auf echten Geräten und mit echten Daten wurde nicht geprüft.
+- Siehe Nachtrag. Auf echten Geräten und mit echten Daten wurde nicht geprüft.
 
 ## Entscheidungen für Daniel
 
