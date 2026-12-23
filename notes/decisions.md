@@ -32,3 +32,24 @@
 - **Push sparsam**: nur neue Einträge anderer, gebündelt, leise, und nur wenn die App zu ist. Haken nie.
 - **Beerenton statt Grün** (Daniel): Das Symbol war kaum von Anzeigenbuch zu unterscheiden. Grün und Blau sind in
   Daniels Apps vergeben, Orange läge zu nah an den Warnfarben.
+
+## 2026-12-13 – Liste zuerst
+
+- **Neue Listen starten immer in der Listenansicht** (Daniel: „besser“). Der Konfigurator bleibt als unauffälliger Link
+  in der Übersicht und für bestehende Reisen.
+- **Standardsets per Button** (Daniel): Ein Set ist ein Merkmal des Konfigurators, dazu „Grundausstattung“ für alles, was
+  immer gilt. Gespeichert wird nur die Auswahl (`answers`), keine Kopien: So gelten Ausnahmen, Mengen und Gelerntes auch
+  hier, und ein Set lässt sich mit einem Tipp wieder herausnehmen.
+- **„Für Sets merken“** legt eine Kopie in die Sammlung; der getippte Eintrag bleibt in der Liste. Bei gleichem Namen
+  zeigt die Liste nur den getippten.
+- **Die App öffnet die zuletzt geöffnete Liste** (Daniel), je Gerät gemerkt. Abgeschlossene und gelöschte nicht.
+
+## 2026-12-22 – Personen
+
+- **Gemeinsames oben, darunter je Person ein zuklappbarer Abschnitt** (Daniel), statt zwischen Personen umzuschalten. Was
+  offen ist, merkt sich das Gerät; anfangs ist nur der eigene Abschnitt offen.
+- **Personen und Zugänge sind getrennt** (Daniel): Jemand kann jahrelang mitreisen und erst dann oder nie eingeladen
+  werden. Das Konto bekommt die id der Person, so muss nichts umgehängt werden.
+- **Wem etwas gehört, steht am Gegenstand** und gilt für alle Listen; eine Person kann es je Liste weglassen.
+- **Alte Haken**: Kommen Personen in eine Liste, in der Persönliches schon abgehakt ist, fragt die App einmal, für wen
+  das gilt. Raten wäre in jedem Fall falsch.

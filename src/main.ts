@@ -1,9 +1,9 @@
 // Entry: header, page per route, sync, service worker.
 import type { Trip } from './data/types.ts';
 import { others, startLive, tellPlace, type Person } from './live.ts';
-import { current, link } from './nav.ts';
+import { current, lastTrip, link, rememberTrip } from './nav.ts';
 import { plan } from './plan.ts';
-import { blankList, item, items, reload, seedLocal, trip } from './state.ts';
+import { blankList, item, items, people, reload, seedLocal, trip } from './state.ts';
 import { hasPulled, initSync, onStatus, syncInfo, whenPulled } from './sync.ts';
 import { clear, h, toast } from './ui/dom.ts';
 import { keepPlace } from './ui/keep.ts';
@@ -91,8 +91,11 @@ function show(): void {
   const place = current();
   const t = place.route === 'trip' ? trip(place.id) : undefined;
   open = place.route === 'list' ? blankList() : t && t.free ? t : undefined;
+  if (t) rememberTrip(t.id);
   clear(main);
   header();
+  const name = open ? (trip(open.id) || open).title : title();
+  document.title = name ? name + ' – Kofferklar' : 'Kofferklar';
   document.body.dataset.route = place.route;
   if (place.route === 'new' || place.route === 'answers') wizardView(main, place.route === 'answers' ? place.id : '');
   else if (open) redrawList = listView(main, open);
@@ -112,8 +115,16 @@ function show(): void {
 function lines(): Map<string, string> {
   const t = current().route === 'trip' ? trip(current().id) : undefined;
   const out = new Map<string, string>();
-  if (t) for (const s of plan(items(), t)) for (const l of s.lines) if (!l.skipped) out.set(l.item.id, l.item.name + (l.checked ? '\n1' : ''));
+  if (t) for (const s of plan(items(), t, people())) for (const l of s.lines) if (!l.skipped) out.set(l.key, l.item.name + (l.checked ? '\n1' : ''));
   return out;
+}
+
+/** opened without an address (from the home screen): straight to the list opened last, with the overview behind it */
+function openLast(): void {
+  const t = location.hash ? undefined : trip(lastTrip());
+  if (!t || t.done) return;
+  history.replaceState(null, '', '#/');
+  history.pushState(null, '', link('trip', t.id));
 }
 
 let pressed = false;
@@ -181,6 +192,7 @@ async function start(): Promise<void> {
     await whenPulled(10000);
   }
   await reload();
+  openLast();
   started = true;
   show();
   startLive(() => {

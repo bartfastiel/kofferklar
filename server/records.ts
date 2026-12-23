@@ -26,6 +26,7 @@ function item(d: Record<string, unknown>): string {
   if (!none(q) && !(isObj(q) && (q.per === 'day' || q.per === 'night') && ['every', 'add', 'max'].every((k) => none(q[k]) || num(q[k])))) return 'qty';
   if (!none(d.note) && !str(d.note, 20000)) return 'note';
   if (!none(d.trip) && !str(d.trip, 100)) return 'trip';
+  if (!none(d.who) && !tags(d.who, 100)) return 'who';
   return '';
 }
 
@@ -36,10 +37,17 @@ function trip(d: Record<string, unknown>): string {
   if (!flags(d.checked)) return 'checked';
   if (!flags(d.skipped)) return 'skipped';
   if (!none(d.start) && !str(d.start, 32)) return 'start';
+  if (!none(d.people) && !tags(d.people, 100)) return 'people';
   if (!none(d.done) && typeof d.done !== 'boolean') return 'done';
   if (!none(d.free) && typeof d.free !== 'boolean') return 'free';
   // times of the single changes (src/data/merge.ts)
   if (!none(d.touched) && !(isObj(d.touched) && Object.values(d.touched).every((t) => num(t) && Math.abs(t as number) <= Number.MAX_SAFE_INTEGER))) return 'touched';
+  return '';
+}
+
+function person(d: Record<string, unknown>): string {
+  if (!str(d.name, 10000) || !(d.name as string).trim()) return 'name';
+  if (!none(d.kid) && typeof d.kid !== 'boolean') return 'kid';
   return '';
 }
 
@@ -49,5 +57,5 @@ export function invalidRecord(store: string, id: string, data: unknown): string 
   if (!none(data.id) && data.id !== id) return 'id';
   if (!none(data.created) && !num(data.created)) return 'created';
   if (!shallow(data, 6)) return 'nested too deeply';
-  return store === 'items' ? item(data) : store === 'trips' ? trip(data) : 'store';
+  return store === 'items' ? item(data) : store === 'trips' ? trip(data) : store === 'people' ? person(data) : 'store';
 }

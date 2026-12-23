@@ -117,6 +117,9 @@ test('records the app cannot read are not stored, the others still sync', async 
     trip('p16', { free: 'ja' }),
     item('p17', { future: 'x'.repeat(300 * 1024) }),
     { store: 'trips', id: 'p13', updated: clock, data: [] },
+    item('p18', { who: 'alle' }),
+    trip('p19', { people: 'mum' }),
+    { store: 'people', id: 'p20', updated: clock, data: { id: 'p20', created: 1 } },
   ];
   const good = [
     item('g1'),
@@ -124,13 +127,17 @@ test('records the app cannot read are not stored, the others still sync', async 
     item('g3', { note: null, qty: null }),
     trip('g4', { start: '2026-12-24', done: true, free: true, touched: { a: clock, '.title': clock } }),
     { store: 'items', id: 'g5', updated: clock, deleted: true },
+    { store: 'people', id: 'g6', updated: clock, data: { id: 'g6', name: 'Samuel', kid: true, created: 1 } },
+    item('g7', { who: ['g6'] }),
+    trip('g8', { people: ['g6'] }),
   ];
-  assert.deepEqual((await call('/api/records', { records: [...bad, ...good] }, ed.cookie)).data, { accepted: 5, rejected: 0, invalid: bad.length });
+  assert.deepEqual((await call('/api/records', { records: [...bad, ...good] }, ed.cookie)).data, { accepted: good.length, rejected: 0, invalid: bad.length });
   const all = await fetch('http://127.0.0.1:' + port + '/api/records', { headers: { Cookie: ed.cookie } }).then((r) => r.json());
-  assert.deepEqual(all.records.map((r: { id: string }) => r.id).sort(), ['g1', 'g2', 'g3', 'g4', 'g5']);
+  // everyone with an account is a person, too: those records come from the server
+  assert.deepEqual(all.records.map((r: { id: string }) => r.id).filter((id: string) => /^[gp]\d+$/.test(id)).sort(), ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']);
   assert.equal(all.records.find((r: { id: string }) => r.id === 'g2').data.future.kept, true);
   const logged = db.prepare("SELECT detail FROM audit WHERE event = 'records_invalid'").get() as { detail: string };
-  assert.match(logged.detail, /^17, first items\/p1: no object$/);
+  assert.match(logged.detail, /^20, first items\/p1: no object$/);
   // the seed format and every field the app writes pass
   assert.equal(invalidRecord('items', 's-x', { id: 's-x', name: 'Socken', category: 'Kleidung', priority: 1, when: [['nacht']], unless: [], qty: { per: 'day', add: 1, max: 8 }, created: 1, updated: 2 }), '');
 });

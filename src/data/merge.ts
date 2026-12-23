@@ -4,7 +4,7 @@
 import type { Trip } from './types.ts';
 
 /** fields merged one by one; their key in `touched` starts with a dot (item ids never do) */
-const FIELDS = ['title', 'answers', 'start', 'done'] as const;
+const FIELDS = ['title', 'answers', 'start', 'done', 'people'] as const;
 
 type Loose = Record<string, unknown>;
 const obj = (v: unknown): Loose => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Loose) : {});

@@ -19,6 +19,7 @@ test('packing together', async ({ browser }) => {
   // invite someone from the settings
   await me.goto(BASE + '/#/einstellungen');
   await me.getByLabel('Name der Person').fill('Anna Beispiel');
+  await me.getByRole('button', { name: 'Anlegen' }).click();
   await me.getByRole('button', { name: 'Einladen' }).click();
   const link = await me.getByLabel('Einladungslink').inputValue();
   await me.screenshot({ path: shots + 'live-invite.png', fullPage: true });
@@ -73,8 +74,10 @@ test('packing together', async ({ browser }) => {
   await anna.goto(BASE + '/#/');
   await expect(me.getByRole('button', { name: 'Anna Beispiel ist gerade in der App' })).toBeVisible();
   await me.goto(BASE + '/#/einstellungen');
-  const row = me.getByRole('listitem').filter({ hasText: 'Anna Beispiel' });
-  await row.getByRole('button', { name: 'Entfernen' }).click();
+  const row = me.locator('.person-row').filter({ hasText: 'Anna Beispiel' });
+  await expect(row).toContainText('hat Zugang');
+  await row.locator('summary').click();
+  await row.getByRole('button', { name: 'Zugang entfernen' }).click();
   await row.getByRole('button', { name: 'Wirklich entfernen?' }).click();
   await expect(anna).toHaveURL(/\/login\//, { timeout: 5000 });
   await expect(me.getByRole('button', { name: /^Anna Beispiel/ })).toHaveCount(0);

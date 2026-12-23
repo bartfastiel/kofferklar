@@ -40,3 +40,12 @@ test('a slow clock still overrides what it has seen; nothing new leaves the reco
   assert.equal(mergeTrips(base, on), on);
   assert.doesNotThrow(() => mergeTrips({ ...base, touched: 'x', checked: 3 } as unknown as Trip, { ...base, touched: [1], checked: null } as unknown as Trip));
 });
+
+test('people on a list and ticks of different persons merge, too', () => {
+  const a = stamp(base, { ...base, people: ['mum', 'sam'] }, 10);
+  const b = tick(tick(base, 'brush@sam', true, 20), 'brush@mum', true, 21);
+  for (const m of [mergeTrips(a, b), mergeTrips(b, a)]) {
+    assert.deepEqual(m.people, ['mum', 'sam']);
+    assert.deepEqual(m.checked, { old: true, 'brush@sam': true, 'brush@mum': true });
+  }
+});

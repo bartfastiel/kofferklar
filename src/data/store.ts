@@ -4,10 +4,10 @@
 // never sync. Every change sets `updated`; deleting leaves a tombstone ({id, deleted: true}) so other devices learn
 // about it.
 import { mergeTrips } from './merge.ts';
-import type { Answers, Base, Item, Priority, Trip } from './types.ts';
+import type { Answers, Base, Item, Person, Priority, Trip } from './types.ts';
 
-export type StoreName = 'items' | 'trips';
-export const STORES: StoreName[] = ['items', 'trips'];
+export type StoreName = 'items' | 'trips' | 'people';
+export const STORES: StoreName[] = ['items', 'trips', 'people'];
 export interface Entry {
   store: StoreName;
   value: Base;
@@ -48,14 +48,21 @@ export function onLocalChange(fn: () => void): void {
 function open(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(name, 1);
-      req.onupgradeneeded = () => {
+      const req = indexedDB.open(name, 2);
+      req.onupgradeneeded = (e) => {
         const db = req.result;
         for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+        // the older app skipped records of a store it did not know: fetch everything once more
+        if (e.oldVersion === 1) (req.transaction as IDBTransaction).objectStore('meta').delete('cursor');
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // a newer app in another tab must not wait for this one
+        req.result.onversionchange = () => req.result.close();
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('Kofferklar ist noch in einem anderen Tab offen. Bitte dort schließen und hier neu laden.'));
     });
   }
   return dbPromise;
@@ -166,6 +173,7 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
 export interface DataSet {
   items: Item[];
   trips: Trip[];
+  people: Person[];
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -187,6 +195,7 @@ export function normalizeItem(r: unknown): Item | null {
   if (!isObj(r.qty) || (r.qty.per !== 'day' && r.qty.per !== 'night')) delete it.qty;
   if (typeof r.note !== 'string') delete it.note;
   if (typeof r.trip !== 'string') delete it.trip;
+  if (r.who !== undefined) it.who = strings(r.who);
   it.created = Number(r.created) || 0;
   return it;
 }
@@ -205,8 +214,15 @@ export function normalizeTrip(r: unknown): Trip | null {
   t.skipped = (isObj(r.skipped) ? r.skipped : {}) as Trip['skipped'];
   if (typeof r.start !== 'string') delete t.start;
   if (!isObj(r.touched)) delete t.touched;
+  if (r.people !== undefined) t.people = strings(r.people);
   t.created = Number(r.created) || 0;
   return t;
+}
+
+/** like normalizeItem: a person needs a name to be shown */
+export function normalizePerson(r: unknown): Person | null {
+  if (!isObj(r) || r.deleted || typeof r.id !== 'string' || typeof r.name !== 'string' || !r.name.trim()) return null;
+  return { ...r, created: Number(r.created) || 0 } as unknown as Person;
 }
 
 export async function loadAll(): Promise<DataSet> {
@@ -214,8 +230,8 @@ export async function loadAll(): Promise<DataSet> {
   const tx = db.transaction(STORES, 'readonly');
   const get = <T>(store: StoreName, fix: (r: unknown) => T | null) =>
     request(tx.objectStore(store).getAll() as IDBRequest<unknown[]>).then((rows) => rows.map(fix).filter((r): r is T => r !== null));
-  const [items, trips] = await Promise.all([get('items', normalizeItem), get('trips', normalizeTrip)]);
-  return { items, trips };
+  const [items, trips, people] = await Promise.all([get('items', normalizeItem), get('trips', normalizeTrip), get('people', normalizePerson)]);
+  return { items, trips, people };
 }
 
 export const newId = (): string => {

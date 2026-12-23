@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 export const BASE = 'http://localhost:' + (process.env.E2E_PORT || '4175');
-const env = { ...process.env, DATA_DIR: 'test-results/e2e-data', ORIGIN: BASE };
+const env = { ...process.env, DATA_DIR: 'test-results/e2e-data-' + (process.env.E2E_PORT || '4175'), ORIGIN: BASE };
 export const cli = (...args: string[]): string => execFileSync('node', ['dist-server/cli.mjs', ...args], { env }).toString();
 export const shots = 'test-results/shots/';
 

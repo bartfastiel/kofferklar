@@ -12,11 +12,11 @@ test('without a session only the sign-in page is reachable', async ({ page }) =>
 
 test('configurator → packing list → pack → something was missing → learned for the next trip', async ({ browser }) => {
   const page = await signUp(browser, 'Daniel');
-  await expect(page.getByText('Noch keine Reise')).toBeVisible();
+  await expect(page.getByText('Noch keine Liste')).toBeVisible();
   await page.screenshot({ path: shots + 'home-empty.png' });
 
   // a fishing holiday in Norway by plane, 7 nights
-  await page.getByRole('link', { name: '+ Neue Reise packen' }).click();
+  await page.getByRole('link', { name: 'Packliste über Fragen zusammenstellen' }).click();
   await page.getByRole('radio', { name: 'Urlaub' }).click();
   await expect(page.getByRole('heading', { name: 'Wie viele Nächte?' })).toBeVisible();
   await page.getByRole('button', { name: 'Eine Nacht mehr' }).click();
@@ -88,7 +88,7 @@ test('configurator → packing list → pack → something was missing → learn
   // a day of fishing by car: the learned item is there, the toothbrush is not
   await page.goto(BASE + '/#/');
   await expect(page.getByRole('link', { name: /Norwegen/ })).toBeVisible();
-  await page.getByRole('link', { name: '+ Neue Reise packen' }).click();
+  await page.getByRole('link', { name: 'Packliste über Fragen zusammenstellen' }).click();
   await page.getByRole('radio', { name: /Ausflug/ }).click();
   await expect(page.locator('.nights-value')).toHaveText('Ohne Übernachtung');
   await page.getByRole('button', { name: 'Weiter' }).click();

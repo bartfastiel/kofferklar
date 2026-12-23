@@ -9,16 +9,21 @@
 // Packing list (for agents and scripts; format in docs/list-format.md):
 //   items                                       every item in the list format, by category
 //   import [--probe] < list.txt                 adds items whose name is not on the list yet; --probe only reports
+//   remove <name>                               deletes an item from the list (tombstone, so devices follow)
+//   people                                      everyone who travels along, with or without access
+//   who < lines.txt                             for whom existing items are, one „Name @alle“ per line (@erwachsene,
+//                                               @kinder, @gemeinsam or @<person>)
 //   trips                                       trips with their progress
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { formatList, newByName, parseList } from '../src/data/listformat.ts';
-import type { Item, Trip } from '../src/data/types.ts';
+import { formatList, newByName, parseList, WHO } from '../src/data/listformat.ts';
+import type { Item, Person, Trip } from '../src/data/types.ts';
+import { foldName as fold } from '../src/learn.ts';
 import { byCategory, plan, progress } from '../src/plan.ts';
 import { createInvite, ROLES } from './app.ts';
 import { openDb } from './db.ts';
-import { insertItems } from './seed.ts';
+import { insertItems, removeItem, setWho } from './seed.ts';
 
 const dataDir = process.env.DATA_DIR || 'data';
 mkdirSync(dataDir, { recursive: true });
@@ -62,7 +67,7 @@ try {
   } else if (cmd === 'user-remove' && args[0]) {
     const id = user(args[0]);
     db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id);
-    db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR created_by = ?)').run(id, id);
+    db.prepare('DELETE FROM invites WHERE used IS NULL AND (user_id = ? OR person_id = ? OR created_by = ?)').run(id, id, id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     console.log('disabled ' + id);
   } else if (cmd === 'portal-unlink' && args[0]) {
@@ -88,14 +93,39 @@ try {
     for (const i of items) console.log((fresh.indexOf(i) < 0 ? '= ' : '+ ') + i.category + ' / ' + i.name);
     if (args.includes('--probe')) console.log(`${fresh.length} new, ${items.length - fresh.length} already there (probe, nothing written)`);
     else console.log(`${insertItems(db, fresh.map((i) => ({ ...i, id: randomBytes(12).toString('hex') })))} new, ${items.length - fresh.length} already there`);
+  } else if (cmd === 'remove' && args[0]) {
+    const hits = records<Item>('items').filter((i) => !i.trip && fold(i.name) === fold(args[0]));
+    if (hits.length !== 1) throw new Error((hits.length ? 'Ambiguous item: ' : 'Item not found: ') + args[0]);
+    removeItem(db, hits[0].id);
+    console.log('removed ' + hits[0].name);
+  } else if (cmd === 'people') {
+    for (const p of records<Person>('people').sort((a, b) => a.created - b.created)) {
+      const access = db.prepare('SELECT role FROM users WHERE id = ? AND disabled = 0').get(p.id) as { role: string } | undefined;
+      console.log(`${p.id}  ${p.kid ? 'child' : 'adult'}  ${access ? access.role : 'no access'}  ${p.name}`);
+    }
+  } else if (cmd === 'who') {
+    const all = records<Item>('items').filter((i) => !i.trip);
+    const people = records<Person>('people');
+    const todo = readFileSync(0, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+      const [name, to] = line.split(/\s+@(?=[^@]+$)/);
+      const hits = all.filter((i) => fold(i.name) === fold(name));
+      if (hits.length !== 1) throw new Error((hits.length ? 'Ambiguous item: ' : 'Item not found: ') + name);
+      const key = fold(to || '');
+      const persons = people.filter((p) => fold(p.name) === key);
+      if (key !== 'gemeinsam' && !WHO[key] && persons.length !== 1) throw new Error('For whom? ' + line);
+      return { item: hits[0], who: key === 'gemeinsam' ? [] : [WHO[key] || persons[0].id] };
+    });
+    for (const x of todo) setWho(db, x.item, x.who);
+    console.log(todo.length + ' set');
   } else if (cmd === 'trips') {
     const items = records<Item>('items');
+    const people = records<Person>('people');
     for (const t of records<Trip>('trips').sort((a, b) => b.created - a.created)) {
-      const p = progress(plan(items, t));
+      const p = progress(plan(items, t, people));
       console.log(`${t.id}  ${t.done ? 'done ' : 'open '} ${p.done}/${p.total}  ${t.title}`);
     }
   } else {
-    console.log('Commands: invite | users | user-remove | portal-unlink | logout | passkey-remove | audit | backup | items | import | trips');
+    console.log('Commands: invite | users | user-remove | portal-unlink | logout | passkey-remove | audit | backup | items | import | remove | people | who | trips');
     process.exitCode = 1;
   }
 } catch (err) {

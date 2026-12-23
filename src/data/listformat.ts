@@ -8,7 +8,7 @@
 //
 // Priorität 1–3 (default 2). „wenn“: groups separated by commas, tags within a group joined by „+“ (all of them);
 // empty = always. „außer“: tags separated by commas. Menge: „Tag“ or „Nacht“, then optionally „/n“ (one per n),
-// „+n“ (extra), „max n“.
+// „+n“ (extra), „max n“. A name may end in „@alle“, „@erwachsene“ or „@kinder“: each of them packs their own (Item.who).
 import { isTag } from './questions.ts';
 import type { Priority, Quantity } from './types.ts';
 
@@ -20,7 +20,11 @@ export interface ParsedItem {
   unless: string[];
   qty?: Quantity;
   note?: string;
+  who?: string[];
 }
+
+/** marker in the text → Item.who */
+export const WHO: Record<string, string> = { alle: '*', erwachsene: 'adults', kinder: 'kids' };
 
 export interface ParseResult {
   items: ParsedItem[];
@@ -61,8 +65,10 @@ export function parseList(text: string): ParseResult {
       category = line.replace(/^#+/, '').trim() || 'Sonstiges';
       return;
     }
-    const [name, prio = '', when = '', unless = '', qty = '', ...note] = line.split('|').map((x) => x.trim());
+    const [label, prio = '', when = '', unless = '', qty = '', ...note] = line.split('|').map((x) => x.trim());
     const at = `Zeile ${i + 1}: `;
+    const marked = /^(.*\S)\s+@(alle|erwachsene|kinder)$/i.exec(label);
+    const name = marked ? marked[1] : label;
     if (!name) return void errors.push(at + 'Name fehlt');
     const p = prio ? Number(prio) : 2;
     if (p !== 1 && p !== 2 && p !== 3) return void errors.push(at + 'Priorität muss 1, 2 oder 3 sein');
@@ -76,6 +82,7 @@ export function parseList(text: string): ParseResult {
     const q = parseQuantity(qty);
     if (q === null) return void errors.push(at + 'Menge nicht verstanden: ' + qty);
     const item: ParsedItem = { name, category, priority: p, when: groups, unless: not };
+    if (marked) item.who = [WHO[marked[2].toLowerCase()]];
     if (q) item.qty = q;
     if (note.join('')) item.note = note.join(' | ');
     items.push(item);
@@ -95,7 +102,9 @@ export function formatList(items: ParsedItem[]): string {
       out.push('# ' + flat(it.category));
       category = it.category;
     }
-    const fields = [flat(it.name).replace(/\|/g, '/'), String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), flat(it.note || '')];
+    // ids of single people mean nothing outside this list: „each person“ comes closest
+    const who = it.who && it.who.length ? ' @' + (Object.keys(WHO).find((k) => WHO[k] === it.who![0]) || 'alle') : '';
+    const fields = [flat(it.name).replace(/\|/g, '/') + who, String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), flat(it.note || '')];
     while (fields.length > 1 && !fields[fields.length - 1]) fields.pop();
     out.push(fields.join(' | '));
   }

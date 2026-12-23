@@ -21,6 +21,23 @@ export function link(route: Route, id?: string, query?: string): string {
   return '#/' + head + (id ? '/' + encodeURIComponent(id) : '') + (query ? '?' + query : '');
 }
 
+const LAST_KEY = 'kofferklar.last';
+
+/** the list opened last on this device; the app opens with it */
+export function lastTrip(): string {
+  try {
+    return localStorage.getItem(LAST_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function rememberTrip(id: string): void {
+  try {
+    localStorage.setItem(LAST_KEY, id);
+  } catch {}
+}
+
 export function go(route: Route, id?: string, query?: string): void {
   location.hash = link(route, id, query);
 }
