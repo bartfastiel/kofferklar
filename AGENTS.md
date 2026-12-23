@@ -39,12 +39,14 @@ src/data/questions.ts   Fragen des Konfigurators; jede Antwort ist ein Merkmal (
 src/data/types.ts       Item (when: Gruppen von Tags, ODER über Gruppen, UND in der Gruppe; unless; qty; trip = nur diese Reise), Trip
 src/data/seed.ts        Startliste im Textformat; der Server schreibt sie einmal in eine leere Datenbank (server/seed.ts)
 src/data/listformat.ts  Textformat lesen/schreiben (Import, Export, CLI)
+src/learn.ts            „Etwas fehlt?“: ein Name, eine Zeile; Bekanntes wird ergänzt statt doppelt angelegt
+src/steps.ts            Konfigurator ohne DOM: Schritte, Vorbelegung je Reiseart, Entwurf (src/ui/draft.ts)
 src/plan.ts             Tags einer Reise, welche Gegenstände passen, Menge, Begründung („wegen Angeln“), Fortschritt
 src/views/              wizard (Konfigurator), trip (Packliste), list (Startansicht, Trip mit free: Getipptes plus gewählte Standardsets), sets (Auswahl der Standardsets), people (wer mitkommt; Personen verwalten und einladen), item (Etwas fehlt / Bearbeiten), items, home, settings
 src/live.ts             Verbindung zu server/live.ts (WebSocket /api/ws): wer ist da, in welcher Liste; Anstoß zum Abgleich
 src/data/merge.ts       führt zwei Fassungen einer Reise zusammen (Server und Geräte), je Haken und Feld gilt das Spätere
 server/people.ts        Person und Konto gehören über dieselbe id zusammen
-server/                 app.ts (Anmeldung, Sitzungen, Abgleich), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
+server/                 app.ts (Anmeldung, Sitzungen, Abgleich), records.ts (Formprüfung der Datensätze), live.ts, ws.ts, push.ts (ntfy), db.ts, seed.ts, cli.ts
 ```
 
 Optional: Anmeldung über ein Portal (`server/portal.ts`, Routen `/api/portal/start` und `/callback`), nur aktiv, wenn
@@ -64,6 +66,8 @@ es nur in der Listenansicht (`free`), nicht in Reisen aus dem Konfigurator.
 ## Regeln
 
 - Reisen nur über `changeTrip` ändern, nie einen gemerkten Stand speichern: Sonst gehen Haken anderer verloren.
+- Neue Felder in `types.ts` auch in `server/records.ts` (Prüfung) und `src/data/store.ts` (`normalize…`) nachziehen.
+- Neuzeichnen im Hintergrund nur über `redraw` (`src/ui/keep.ts` erhält Fokus, Aufgeklapptes und Suche).
 - Ein Einladungslink für eine Person (`person_id`) darf nie in ein bestehendes Konto führen; dafür gibt es `user_id`.
 - Neuer Store: Version in `src/data/store.ts` erhöhen und den Cursor zurücksetzen, sonst fehlen alten Geräten Datensätze.
 - Merkmale (Tags) sind stabile Bezeichner. Wer einen umbenennt, muss die Gegenstände in der Datenbank mitziehen.

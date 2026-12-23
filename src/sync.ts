@@ -2,6 +2,7 @@
 // Records go up and down through /api/records (newer change wins, deleting as tombstone).
 import { allRaw, applyRemote, getMeta, onLocalChange, setMeta, STORES, useDatabase, wipe } from './data/store.ts';
 import type { Author, Base } from './data/types.ts';
+import { clearAllDrafts } from './ui/draft.ts';
 
 declare const __PREVIEW__: boolean;
 
@@ -29,11 +30,21 @@ let timer = 0;
 let afterPull: (() => void) | null = null;
 let lastError = '';
 let lastSync = 0;
+/** this device has downloaded the server's records at least once (a new device starts empty) */
+let pulled = false;
+/** the last sync has sent every change made before it */
+let sent = false;
+/** signing out: an ended session is no reason to go to the sign-in page before that is decided */
+let leaving = false;
+/** signed out, the sign-in page is loading: a late sync (the live connection ends, too) would create the database again */
+let gone = false;
 const statusListeners: (() => void)[] = [];
 
 export const currentMode = () => mode;
 export const account = () => me;
 export const syncInfo = () => ({ lastError, lastSync });
+/** false on a new device until the first download is through: until then the list here is empty, not the real one */
+export const hasPulled = () => mode !== 'server' || pulled;
 
 /** a request on weak Wi-Fi fails after this long instead of hanging (and blocking every later sync) */
 export const within = (ms: number): { signal?: AbortSignal } => (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? { signal: AbortSignal.timeout(ms) } : {});
@@ -49,6 +60,7 @@ export function onStatus(fn: () => void): void {
 const notify = () => statusListeners.forEach((f) => f());
 
 function toLogin(): void {
+  if (leaving) return;
   // without a valid session the app must not keep opening offline as the signed-in person
   try {
     localStorage.removeItem(ME_KEY);
@@ -92,6 +104,8 @@ export async function initSync(onPulled: () => void): Promise<Mode> {
   }
   useDatabase(true);
   mode = 'server';
+  // devices synced before the flag existed have a cursor
+  pulled = !!(await getMeta<number>('synced')) || ((await getMeta<number>('cursor')) || 0) > 0;
   onLocalChange(() => schedule(200));
   window.addEventListener('online', () => schedule(0));
   document.addEventListener('visibilitychange', () => {
@@ -110,8 +124,13 @@ function schedule(ms: number): void {
 
 let again = false;
 
+/** waits for the first download, at most this long */
+export async function whenPulled(ms: number): Promise<void> {
+  if (!hasPulled()) await Promise.race([running || syncNow(), new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
 export function syncNow(): Promise<number> {
-  if (mode !== 'server') return Promise.resolve(0);
+  if (mode !== 'server' || gone) return Promise.resolve(0);
   if (running) {
     // a change while a sync runs: run once more afterwards, so nothing waits for the next interval
     again = true;
@@ -134,7 +153,7 @@ export function syncNow(): Promise<number> {
 }
 
 async function run(): Promise<number> {
-  lastError = '';
+  sent = false;
   const started = Date.now();
   const lastPush = Math.min((await getMeta<number>('pushed')) || 0, started - 1);
   const changed: RemoteRecord[] = [];
@@ -153,6 +172,7 @@ async function run(): Promise<number> {
   // this device's clock, not the records' times: those may come from a device whose clock is ahead, and changes made here
   // in the meantime would never be sent
   if (changed.length) await setMeta('pushed', started - 1);
+  sent = true;
 
   let cursor = (await getMeta<number>('cursor')) || 0;
   let applied = 0;
@@ -167,8 +187,13 @@ async function run(): Promise<number> {
     await setMeta('cursor', cursor);
     if (!page.more) break;
   }
+  if (!pulled) {
+    await setMeta('synced', Date.now());
+    pulled = true;
+  }
   if (applied && afterPull) afterPull();
   lastSync = Date.now();
+  lastError = '';
   return applied;
 }
 
@@ -188,13 +213,38 @@ export async function rename(name: string): Promise<boolean> {
   return true;
 }
 
-export async function logout(): Promise<void> {
+/** syncs until nothing is under way; whether every change made so far has reached the server */
+async function sendAll(): Promise<boolean> {
+  while (running) await running;
   await syncNow();
-  await post('/api/auth/logout', {});
+  while (running) await running;
+  return sent;
+}
+
+/**
+ * Signs out and removes the data from this device, the list stays on the server. Changes the server has not got stop it
+ * („unsent“); with `force` they stay on the device until the next sign-in. Without a connection the session cannot end.
+ */
+export async function logout(force = false): Promise<'unsent' | 'offline' | 'done'> {
+  leaving = true;
   try {
-    localStorage.removeItem(ME_KEY);
-  } catch {}
-  // the list stays on the server; the device keeps nothing – unless the last sync failed, then nothing is lost
-  if (!lastError) await wipe();
-  location.href = '/login/';
+    const clean = await sendAll();
+    if (!clean && !force) return 'unsent';
+    gone = true;
+    if (!(await post('/api/auth/logout', {})).ok) {
+      gone = false;
+      return 'offline';
+    }
+    try {
+      localStorage.removeItem(ME_KEY);
+    } catch {}
+    if (clean) {
+      clearAllDrafts();
+      await wipe();
+    }
+    location.href = '/login/';
+    return 'done';
+  } finally {
+    leaving = false;
+  }
 }

@@ -4,10 +4,14 @@
 // never sync. Every change sets `updated`; deleting leaves a tombstone ({id, deleted: true}) so other devices learn
 // about it.
 import { mergeTrips } from './merge.ts';
-import type { Base, Item, Person, Trip } from './types.ts';
+import type { Answers, Base, Item, Person, Priority, Trip } from './types.ts';
 
 export type StoreName = 'items' | 'trips' | 'people';
 export const STORES: StoreName[] = ['items', 'trips', 'people'];
+export interface Entry {
+  store: StoreName;
+  value: Base;
+}
 
 let name = 'kofferklar-local';
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -84,28 +88,50 @@ export async function allRaw<T extends Base>(store: StoreName): Promise<T[]> {
   return request(db.transaction(store).objectStore(store).getAll() as IDBRequest<T[]>);
 }
 
-/** writes records in one transaction; each gets a fresh `updated` */
-export async function put(items: { store: StoreName; value: Base }[]): Promise<void> {
+/**
+ * Writes records in one transaction; each gets a fresh `updated`. A trip is merged with what is stored at that moment:
+ * a sync or a second window may have changed it since it was read. Returns the records as written.
+ */
+export async function put(items: Entry[]): Promise<Entry[]> {
   const db = await open();
   const stores = items.map((i) => i.store).filter((s, i, a) => a.indexOf(s) === i);
   const tx = db.transaction(stores, 'readwrite');
   const t = Date.now();
-  for (const { store, value } of items) {
+  const written: Entry[] = [];
+  const write = (store: StoreName, value: Base, seen: number) => {
     // later than the version it is based on, even if this clock is slow
-    const v: Base = { ...value, updated: Math.max(t, (value.updated || 0) + 1) };
+    const v: Base = { ...value, updated: Math.max(t, seen + 1) };
     delete v.deleted;
     tx.objectStore(store).put(v);
+    written.push({ store, value: v });
+  };
+  for (const { store, value } of items) {
+    const seen = value.updated || 0;
+    if (store !== 'trips') {
+      write(store, value, seen);
+      continue;
+    }
+    const get = tx.objectStore(store).get(value.id) as IDBRequest<Base | undefined>;
+    get.onsuccess = () => {
+      const old = get.result;
+      write(store, old && !old.deleted ? mergeTrips(old as Trip, value as Trip) : value, Math.max(seen, (old && old.updated) || 0));
+    };
   }
   await done(tx);
   listeners.forEach((f) => f());
+  return written;
 }
 
-export async function remove(store: StoreName, id: string): Promise<void> {
+/** deletes records in one transaction, all or none */
+export async function remove(store: StoreName, ids: string[]): Promise<void> {
+  if (!ids.length) return;
   const db = await open();
   const tx = db.transaction(store, 'readwrite');
   const os = tx.objectStore(store);
-  const old = (await request(os.get(id))) as Base | undefined;
-  os.put({ id, updated: Math.max(Date.now(), ((old && old.updated) || 0) + 1), deleted: true });
+  for (const id of ids) {
+    const get = os.get(id) as IDBRequest<Base | undefined>;
+    get.onsuccess = () => os.put({ id, updated: Math.max(Date.now(), ((get.result && get.result.updated) || 0) + 1), deleted: true });
+  }
   await done(tx);
   listeners.forEach((f) => f());
 }
@@ -150,11 +176,61 @@ export interface DataSet {
   people: Person[];
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/**
+ * A record from the sync may be damaged or come from another version: what is missing is filled in, so one bad record
+ * never breaks the app. Without a name the item cannot be shown and is left out; a broken condition means „always“
+ * (rather too many entries than too few). Tombstones give null.
+ */
+export function normalizeItem(r: unknown): Item | null {
+  if (!isObj(r) || r.deleted || typeof r.id !== 'string' || typeof r.name !== 'string' || !r.name.trim()) return null;
+  const it = { ...r } as unknown as Item;
+  const p = Number(r.priority);
+  it.category = typeof r.category === 'string' && r.category.trim() ? r.category : 'Sonstiges';
+  it.priority = (p === 1 || p === 3 ? p : 2) as Priority;
+  it.when = Array.isArray(r.when) ? r.when.filter((g) => Array.isArray(g)).map(strings) : [];
+  it.unless = strings(r.unless);
+  if (!isObj(r.qty) || (r.qty.per !== 'day' && r.qty.per !== 'night')) delete it.qty;
+  if (typeof r.note !== 'string') delete it.note;
+  if (typeof r.trip !== 'string') delete it.trip;
+  if (r.who !== undefined) it.who = strings(r.who);
+  it.created = Number(r.created) || 0;
+  return it;
+}
+
+/** like normalizeItem: a trip always has answers with a kind, nights and picks, and maps of what is packed and skipped */
+export function normalizeTrip(r: unknown): Trip | null {
+  if (!isObj(r) || r.deleted || typeof r.id !== 'string') return null;
+  const a = isObj(r.answers) ? r.answers : {};
+  const pick: Record<string, string[]> = {};
+  if (isObj(a.pick)) for (const k of Object.keys(a.pick)) pick[k] = strings(a.pick[k]);
+  const nights = Number(a.nights);
+  const t = { ...r } as unknown as Trip;
+  t.title = typeof r.title === 'string' && r.title.trim() ? r.title : 'Reise';
+  t.answers = { ...a, kind: typeof a.kind === 'string' ? a.kind : '', nights: Number.isFinite(nights) && nights >= 0 ? nights : 1, pick } as Answers;
+  t.checked = (isObj(r.checked) ? r.checked : {}) as Trip['checked'];
+  t.skipped = (isObj(r.skipped) ? r.skipped : {}) as Trip['skipped'];
+  if (typeof r.start !== 'string') delete t.start;
+  if (!isObj(r.touched)) delete t.touched;
+  if (r.people !== undefined) t.people = strings(r.people);
+  t.created = Number(r.created) || 0;
+  return t;
+}
+
+/** like normalizeItem: a person needs a name to be shown */
+export function normalizePerson(r: unknown): Person | null {
+  if (!isObj(r) || r.deleted || typeof r.id !== 'string' || typeof r.name !== 'string' || !r.name.trim()) return null;
+  return { ...r, created: Number(r.created) || 0 } as unknown as Person;
+}
+
 export async function loadAll(): Promise<DataSet> {
   const db = await open();
   const tx = db.transaction(STORES, 'readonly');
-  const get = <T extends Base>(store: StoreName) => request(tx.objectStore(store).getAll() as IDBRequest<T[]>).then((rows) => rows.filter((r) => !r.deleted));
-  const [items, trips, people] = await Promise.all([get<Item>('items'), get<Trip>('trips'), get<Person>('people')]);
+  const get = <T>(store: StoreName, fix: (r: unknown) => T | null) =>
+    request(tx.objectStore(store).getAll() as IDBRequest<unknown[]>).then((rows) => rows.map(fix).filter((r): r is T => r !== null));
+  const [items, trips, people] = await Promise.all([get('items', normalizeItem), get('trips', normalizeTrip), get('people', normalizePerson)]);
   return { items, trips, people };
 }
 

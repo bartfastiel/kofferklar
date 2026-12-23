@@ -4,8 +4,9 @@ import { others, startLive, tellPlace, type Person } from './live.ts';
 import { current, lastTrip, link, rememberTrip } from './nav.ts';
 import { plan } from './plan.ts';
 import { blankList, item, items, people, reload, seedLocal, trip } from './state.ts';
-import { initSync, onStatus, syncInfo } from './sync.ts';
+import { hasPulled, initSync, onStatus, syncInfo, whenPulled } from './sync.ts';
 import { clear, h, toast } from './ui/dom.ts';
+import { keepPlace } from './ui/keep.ts';
 import { homeView } from './views/home.ts';
 import { addView, itemView } from './views/item.ts';
 import { itemsView } from './views/items.ts';
@@ -16,6 +17,9 @@ import { wizardView } from './views/wizard.ts';
 
 const main = document.getElementById('main') as HTMLElement;
 const top = document.getElementById('top') as HTMLElement;
+const unsynced = h('p', { class: 'notice', role: 'status' }, 'Deine Packliste ist noch nicht geladen. Sie erscheint, sobald der Abgleich mit dem Server klappt.');
+/** the first page is drawn (on a new device only after the first download or its time limit) */
+let started = false;
 
 /** the blank list that is open: a draft until its first entry */
 let open: Trip | undefined;
@@ -38,6 +42,7 @@ function title(): string {
 function back(): string {
   const { route, id, params } = current();
   if (route === 'answers' || route === 'add') return link('trip', id);
+  if (route === 'settings' && params.get('trip')) return link('trip', params.get('trip') as string);
   if (route === 'item') return params.get('trip') ? link('trip', params.get('trip') as string) : link('items');
   return '#/';
 }
@@ -52,12 +57,20 @@ function avatar(p: Person): HTMLElement {
   return h('button', { type: 'button', class: 'avatar' + (same ? ' same' : ''), title: text, 'aria-label': text, onclick: () => toast(text) }, h('span', null, initials));
 }
 
+/** what the header on screen was drawn from */
+let drawn = '';
+
 function header(): void {
   const { route } = current();
-  clear(top);
   const info = syncInfo();
   // green: in sync with the server; grey: offline or not yet – everything saved on the device still works
   const live = !info.lastError && !!info.lastSync;
+  // every sync comes through here: without news the header stays, and with it the focus and a tap under way
+  const state = JSON.stringify([location.hash, title(), open ? (trip(open.id) || open).title : null, live, others(), others().map((p) => p.at.map((x) => trip(x)?.title))]);
+  if (state === drawn) return;
+  drawn = state;
+  const focused = Array.from(top.children).find((el) => el === document.activeElement)?.getAttribute('aria-label');
+  clear(top);
   const label = live ? 'Verbunden' : 'Offline – alles Gespeicherte ist da';
   if (route === 'home') top.appendChild(h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icon.svg', alt: '', width: 30, height: 30 }), 'Kofferklar'));
   else {
@@ -72,6 +85,7 @@ function header(): void {
   if (people.length > 3) top.appendChild(h('span', { class: 'muted' }, '+' + (people.length - 3)));
   top.appendChild(h('span', { class: 'sync-dot' + (live ? ' ok' : ''), title: label, role: 'img', 'aria-label': label }));
   top.appendChild(h('a', { class: 'icon-btn', href: link('settings'), 'aria-label': 'Einstellungen' }, '⚙'));
+  if (focused) (Array.from(top.children).find((el) => el.getAttribute('aria-label') === focused) as HTMLElement | undefined)?.focus();
 }
 
 function show(): void {
@@ -81,6 +95,8 @@ function show(): void {
   if (t) rememberTrip(t.id);
   clear(main);
   header();
+  const name = open ? (trip(open.id) || open).title : title();
+  document.title = name ? name + ' – Kofferklar' : 'Kofferklar';
   document.body.dataset.route = place.route;
   if (place.route === 'new' || place.route === 'answers') wizardView(main, place.route === 'answers' ? place.id : '');
   else if (open) redrawList = listView(main, open);
@@ -90,6 +106,8 @@ function show(): void {
   else if (place.route === 'item') itemView(main, place.id, place.params);
   else if (place.route === 'settings') settingsView(main);
   else homeView(main);
+  // the first download has not worked yet: an empty list here is not the real one
+  if (!hasPulled()) main.prepend(unsynced);
   window.scrollTo(0, 0);
   tellPlace();
 }
@@ -131,10 +149,12 @@ function redraw(before: Map<string, string>): void {
   if (busy()) return void (later = window.setTimeout(() => redraw(before), 500));
   const y = window.scrollY;
   // a blank list redraws its entries only: the field keeps its focus and what is typed
-  if (open && !gone) {
-    redrawList();
-    quietHeader();
-  } else show();
+  keepPlace(main, () => {
+    if (open && !gone) {
+      redrawList();
+      quietHeader();
+    } else show();
+  });
   window.scrollTo(0, y);
   const after = lines();
   main.querySelectorAll<HTMLElement>('[data-id]').forEach((el) => {
@@ -144,6 +164,7 @@ function redraw(before: Map<string, string>): void {
 }
 
 const refresh = () => {
+  if (!started) return;
   const before = lines();
   void reload().then(() => redraw(before));
 };
@@ -152,25 +173,38 @@ const refresh = () => {
 function quietHeader(): void {
   if (!top.querySelector('input:focus')) header();
 }
-onStatus(quietHeader);
+onStatus(() => {
+  quietHeader();
+  if (hasPulled()) unsynced.remove();
+});
 // catch up once the name is done; not at once, or a tap on a button in the header would miss
 top.addEventListener('focusout', () => window.setTimeout(quietHeader, 300));
-window.addEventListener('hashchange', show);
+window.addEventListener('hashchange', () => started && show());
 
-initSync(refresh)
-  .then(() => seedLocal())
-  .then(() => reload())
-  .then(openLast)
-  .then(show)
-  .then(() =>
-    startLive(() => {
-      quietHeader();
-      if (current().route === 'home') redraw(new Map());
-    }),
-  )
-  .catch((err) => {
-    main.textContent = 'Der lokale Speicher ist nicht verfügbar (privates Fenster?): ' + String(err && err.message ? err.message : err);
+async function start(): Promise<void> {
+  await initSync(refresh);
+  header();
+  await seedLocal();
+  // a new device starts empty: wait for the first download (briefly) instead of showing an empty list that invites
+  // entering everything again; after the time limit the app opens anyway and catches up once the sync works
+  if (!hasPulled()) {
+    clear(main);
+    main.append(h('p', { class: 'empty', role: 'status' }, 'Deine Packliste wird geladen …'));
+    await whenPulled(10000);
+  }
+  await reload();
+  openLast();
+  started = true;
+  show();
+  startLive(() => {
+    quietHeader();
+    if (current().route === 'home') redraw(new Map());
   });
+}
+
+start().catch((err) => {
+  main.textContent = 'Der lokale Speicher ist nicht verfügbar (privates Fenster?): ' + String(err && err.message ? err.message : err);
+});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => undefined);

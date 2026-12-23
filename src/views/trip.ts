@@ -4,7 +4,7 @@ import { tagLabel } from '../data/questions.ts';
 import type { Trip } from '../data/types.ts';
 import { go, link } from '../nav.ts';
 import { plan, progress, tagsOf, type Line } from '../plan.ts';
-import { changeTrip, deleteTrip, items, people, trip } from '../state.ts';
+import { changeTrip, deleteTrip, items, people, restore, trip } from '../state.ts';
 import { clear, confirmButton, h, toast } from '../ui/dom.ts';
 
 const HIDE_KEY = 'kofferklar.hidePacked';
@@ -37,7 +37,13 @@ export function tripActions(t: Trip, noun: string, reopened: () => void): HTMLEl
     'div',
     { class: 'trip-actions' },
     h('button', { type: 'button', class: 'ghost', onclick: toggle }, t.done ? `${noun} wieder öffnen` : `${noun} abschließen`),
-    confirmButton(`${noun} löschen`, 'Wirklich löschen?', () => void deleteTrip(t.id).then(() => go('home'))),
+    confirmButton(`${noun} löschen`, 'Wirklich löschen?', () => {
+      const gone = { trip: trip(t.id), items: items().filter((i) => i.trip === t.id) };
+      void deleteTrip(t.id).then(() => {
+        go('home');
+        toast(`${gone.trip?.title || noun} gelöscht`, { label: 'Rückgängig', run: () => void restore(gone).then(() => window.dispatchEvent(new Event('hashchange'))) });
+      });
+    }),
   );
 }
 
@@ -63,9 +69,9 @@ export function tripView(root: HTMLElement, id: string): void {
     head.append(
       h(
         'a',
-        { class: 'summary', href: link('answers', t.id), 'aria-label': 'Angaben ändern' },
+        { class: 'summary', href: link('answers', t.id) },
         tags.map((x) => h('span', { class: 'tag' }, tagLabel(x))),
-        h('span', { class: 'tag edit' }, 'ändern'),
+        h('span', { class: 'tag edit' }, h('span', { class: 'sr-only' }, 'Angaben '), 'ändern'),
       ),
       h('progress', { class: 'packed', max: Math.max(1, p.total), value: p.done, 'aria-label': 'Eingepackt' }),
       h(

@@ -1,18 +1,65 @@
-// Items, trips and people in memory and every change to them (mirrored to IndexedDB, synced by src/sync.ts).
-import { parseList, seedId } from './data/listformat.ts';
+// Items, trips and people in memory and every change to them (mirrored to IndexedDB, synced by src/sync.ts). A change is applied
+// to the copy in memory as it was written; only a sync reads everything again (reload).
+import { newByName, parseList, seedId } from './data/listformat.ts';
 import { SEED } from './data/seed.ts';
-import { allRaw, loadAll, newId, put, remove, type DataSet } from './data/store.ts';
-import { stamp } from './data/merge.ts';
+import { allRaw, loadAll, newId, put, remove, type DataSet, type Entry } from './data/store.ts';
+import { mergeTrips, stamp } from './data/merge.ts';
 import type { Answers, Item, Person, Trip } from './data/types.ts';
-import { currentMode, syncNow } from './sync.ts';
+import { currentMode, hasPulled, syncNow } from './sync.ts';
 
 let data: DataSet = { items: [], trips: [], people: [] };
 
-export async function reload(): Promise<void> {
-  data = await loadAll();
-  data.trips.sort((a, b) => Number(!!a.done) - Number(!!b.done) || b.created - a.created);
-  data.people.sort((a, b) => a.created - b.created);
+const byCreated = (a: Person, b: Person): number => a.created - b.created;
+
+/** open trips first, the newest on top */
+const order = (a: Trip, b: Trip): number => Number(!!a.done) - Number(!!b.done) || b.created - a.created;
+
+/** counts the beginning and the end of every change, and how many are being written */
+let changes = 0;
+let writing = 0;
+
+async function change<T>(write: () => Promise<T>, apply: (result: T) => void): Promise<void> {
+  changes++;
+  writing++;
+  try {
+    apply(await write());
+  } finally {
+    changes++;
+    writing--;
+  }
 }
+
+/** reads everything again. What was read while a change was made is already out of date: then once more */
+export async function reload(): Promise<void> {
+  for (;;) {
+    const at = changes;
+    const next = await loadAll();
+    if (writing || at !== changes) continue;
+    next.trips.sort(order);
+    next.people.sort(byCreated);
+    data = next;
+    return;
+  }
+}
+
+/** takes over records as they were written */
+function keep(written: Entry[]): void {
+  const items = new Map(data.items.map((i) => [i.id, i]));
+  const trips = new Map(data.trips.map((t) => [t.id, t]));
+  const people = new Map(data.people.map((p) => [p.id, p]));
+  for (const { store, value: r } of written) {
+    if (store === 'items') items.set(r.id, r as Item);
+    else if (store === 'people') people.set(r.id, r as Person);
+    else {
+      // a tap since then is already in memory
+      const now = trips.get(r.id);
+      trips.set(r.id, now ? { ...mergeTrips(r as Trip, now), updated: r.updated } : (r as Trip));
+    }
+  }
+  data = { items: Array.from(items.values()), trips: Array.from(trips.values()).sort(order), people: Array.from(people.values()).sort(byCreated) };
+}
+
+const save = (records: Entry[]): Promise<void> => change(() => put(records), keep);
 
 export const items = (): Item[] => data.items;
 export const trips = (): Trip[] => data.trips;
@@ -28,8 +75,7 @@ export async function seedLocal(): Promise<void> {
 }
 
 export async function saveItem(i: Item): Promise<void> {
-  await put([{ store: 'items', value: i }]);
-  await reload();
+  await save([{ store: 'items', value: i }]);
 }
 
 export function newItem(fields: Omit<Item, 'id' | 'created'>): Item {
@@ -37,13 +83,14 @@ export function newItem(fields: Omit<Item, 'id' | 'created'>): Item {
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  await remove('items', id);
-  await reload();
+  await change(
+    () => remove('items', [id]),
+    () => (data = { ...data, items: data.items.filter((x) => x.id !== id) }),
+  );
 }
 
 export async function savePerson(p: Person): Promise<void> {
-  await put([{ store: 'people', value: p }]);
-  await reload();
+  await save([{ store: 'people', value: p }]);
 }
 
 export async function createPerson(name: string, kid: boolean): Promise<Person> {
@@ -54,15 +101,16 @@ export async function createPerson(name: string, kid: boolean): Promise<Person> 
 
 /** lists keep the id; what was typed for this person only becomes shared there (src/plan.ts) */
 export async function deletePerson(id: string): Promise<void> {
-  await remove('people', id);
-  await reload();
+  await change(
+    () => remove('people', [id]),
+    () => (data = { ...data, people: data.people.filter((x) => x.id !== id) }),
+  );
 }
 
 export async function createTrip(title: string, answers: Answers, start?: string): Promise<string> {
   const t: Trip = { id: newId(), title, answers, checked: {}, skipped: {}, created: Date.now() };
   if (start) t.start = start;
-  await put([{ store: 'trips', value: t }]);
-  await reload();
+  await save([{ store: 'trips', value: t }]);
   return t.id;
 }
 
@@ -76,8 +124,7 @@ export function blankList(): Trip {
 export async function addToList(t: Trip, names: string[], who?: string): Promise<void> {
   const base = Date.now();
   const fresh = names.map((name, n) => ({ ...newItem({ name, category: 'Sonstiges', priority: 2, when: [], unless: [], trip: t.id, ...(who ? { who: [who] } : {}) }), created: base + n }));
-  await put([...(trip(t.id) ? [] : [{ store: 'trips' as const, value: t }]), ...fresh.map((value) => ({ store: 'items' as const, value }))]);
-  await reload();
+  await save([...(trip(t.id) ? [] : [{ store: 'trips' as const, value: t }]), ...fresh.map((value) => ({ store: 'items' as const, value }))]);
 }
 
 /**
@@ -88,25 +135,36 @@ export async function changeTrip(start: Trip, change: (t: Trip) => Trip): Promis
   const before = trip(start.id);
   const t = before ? stamp(before, change(before), Date.now()) : change(start);
   data.trips = data.trips.map((x) => (x.id === t.id ? t : x));
-  await put([{ store: 'trips', value: t }]);
-  await reload();
+  await save([{ store: 'trips', value: t }]);
 }
 
 /** deletes the trip and the items that belonged only to it */
 export async function deleteTrip(id: string): Promise<void> {
-  for (const i of data.items.filter((x) => x.trip === id)) await remove('items', i.id);
-  await remove('trips', id);
-  await reload();
+  const own = data.items.filter((x) => x.trip === id).map((x) => x.id);
+  await change(
+    // the trip first: if the app is closed in between, its entries are out of sight rather than the list half empty
+    () => remove('trips', [id]).then(() => remove('items', own)),
+    () => (data = { ...data, items: data.items.filter((x) => own.indexOf(x.id) < 0), trips: data.trips.filter((x) => x.id !== id) }),
+  );
 }
 
-/** adds items whose name is not on the list yet (case-insensitive); returns how many were added */
-export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number> {
+/** brings deleted records back, later than their tombstones; what somebody else has brought back already stays as it is */
+export async function restore(gone: { trip?: Trip; items: Item[] }): Promise<void> {
+  const raw = new Map([...(await allRaw('items')), ...(await allRaw('trips'))].map((r) => [r.id, r]));
+  const back = [...gone.items.map((value) => ({ store: 'items' as const, value })), ...(gone.trip ? [{ store: 'trips' as const, value: gone.trip }] : [])]
+    .filter(({ value }) => !raw.has(value.id) || raw.get(value.id)!.deleted)
+    .map(({ store, value }) => ({ store, value: { ...value, updated: Math.max(value.updated || 0, raw.get(value.id)?.updated || 0) } }));
+  if (back.length) await save(back);
+}
+
+/** adds items whose name is not on the list yet (case-insensitive, a name twice in the text once); returns how many, or
+ *  null if this device does not know the list yet */
+export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number | null> {
   // on a device that has just signed in the collection may still be on its way: everything would come in twice
   await syncNow();
+  if (!hasPulled()) return null;
   await reload();
-  const known = new Set(data.items.filter((i) => !i.trip).map((i) => i.name.trim().toLowerCase()));
-  const fresh = list.filter((i) => !known.has(i.name.trim().toLowerCase()));
-  if (fresh.length) await put(fresh.map((f) => ({ store: 'items' as const, value: newItem(f) })));
-  await reload();
+  const fresh = newByName(data.items.filter((i) => !i.trip).map((i) => i.name), list);
+  if (fresh.length) await save(fresh.map((f) => ({ store: 'items' as const, value: newItem(f) })));
   return fresh.length;
 }

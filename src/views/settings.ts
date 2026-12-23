@@ -7,6 +7,12 @@ import { clear, fmtDateTime, h, toast } from '../ui/dom.ts';
 import { copy, invite } from './invite.ts';
 import { peopleCard } from './people.ts';
 
+async function signOut(force = false): Promise<void> {
+  const r = await logout(force);
+  if (r === 'unsent') toast('Nicht alles ist auf dem Server. Diese Änderungen blieben nur auf diesem Gerät.', { label: 'Trotzdem abmelden', run: () => void signOut(true) });
+  if (r === 'offline') toast('Abmelden geht nur mit Verbindung zum Server.');
+}
+
 export function settingsView(root: HTMLElement): void {
   const me = account();
   const mode = currentMode();
@@ -32,7 +38,7 @@ export function settingsView(root: HTMLElement): void {
           'Link erzeugen',
         ),
         linkBox,
-        h('button', { type: 'button', class: 'danger', onclick: () => void logout() }, 'Abmelden'),
+        h('button', { type: 'button', class: 'danger', onclick: () => void signOut() }, 'Abmelden'),
       ),
     );
   } else {
@@ -77,6 +83,7 @@ export function settingsView(root: HTMLElement): void {
               clear(result);
               if (r.errors.length) return void result.append(h('p', { class: 'hint' }, r.errors.join(' · ')));
               const n = await importItems(r.items);
+              if (n === null) return void result.append(h('p', { class: 'hint' }, 'Die Liste ist noch nicht vom Server geladen, es kämen Dinge doppelt. Bitte mit Verbindung noch einmal.'));
               result.append(h('p', null, `${n} neu, ${r.items.length - n} schon vorhanden.`));
               if (n) area.value = '';
             },

@@ -14,8 +14,10 @@ const isGroup = (t: string) => GROUPS.some((g) => g.tag === t);
 /** a group stands alone, people add up; nothing chosen is „Gemeinsam“ */
 export function whoChips(selected: string[], people: Person[], onChange: (who: string[]) => void): HTMLElement {
   const box = h('div', { class: 'who' });
-  let cur = selected.length ? selected.slice() : [''];
   const options = [...GROUPS, ...people.map((p) => ({ tag: p.id, label: p.name }))];
+  // someone deleted since has no chip: do not carry the id along unseen
+  let cur = selected.filter((t) => options.some((o) => o.tag === t));
+  if (!cur.length) cur = [''];
   const render = () => {
     clear(box);
     box.append(
@@ -40,5 +42,5 @@ export function describeWho(i: Pick<Item, 'who'>, people: Person[]): string {
   if (who.indexOf('adults') >= 0) return 'je Erwachsenem';
   if (who.indexOf('kids') >= 0) return 'je Kind';
   const names = people.filter((p) => who.indexOf(p.id) >= 0).map((p) => p.name);
-  return names.length ? 'nur ' + names.join(', ') : '';
+  return names.length ? 'nur ' + names.join(', ') : 'nur für gelöschte Person';
 }

@@ -107,10 +107,10 @@ test('roles: editors write items and trips, readers only read; the newer change 
   const ed = await person('Daniel', 'editor');
   const kid = await person('Ben', 'reader');
   const trip = { store: 'trips', id: 't1', updated: clock, data: { id: 't1', title: 'Angeln', answers: { kind: 'ausflug', nights: 0, pick: {} }, checked: {}, skipped: {}, created: clock } };
-  assert.deepEqual((await call('/api/records', { records: [item('i1', 'Kescher'), trip] }, ed.cookie)).data, { accepted: 2, rejected: 0 });
-  assert.deepEqual((await call('/api/records', { records: [item('i2', 'Unfug')] }, kid.cookie)).data, { accepted: 0, rejected: 1 });
+  assert.deepEqual((await call('/api/records', { records: [item('i1', 'Kescher'), trip] }, ed.cookie)).data, { accepted: 2, rejected: 0, invalid: 0 });
+  assert.deepEqual((await call('/api/records', { records: [item('i2', 'Unfug')] }, kid.cookie)).data, { accepted: 0, rejected: 1, invalid: 0 });
   const older = { ...item('i1', 'Alt'), updated: clock - 1 };
-  assert.deepEqual((await call('/api/records', { records: [older] }, ed.cookie)).data, { accepted: 0, rejected: 0 });
+  assert.deepEqual((await call('/api/records', { records: [older] }, ed.cookie)).data, { accepted: 0, rejected: 0, invalid: 0 });
   assert.equal((await call('/api/records', { records: [{ store: 'songs', id: 'x', updated: clock, data: {} }] }, ed.cookie)).status, 400);
   const all = await call('/api/records', undefined, kid.cookie);
   assert.deepEqual(all.data.records.filter((r: { store: string }) => r.store !== 'people').map((r: { id: string }) => r.id).sort(), ['i1', 't1']);

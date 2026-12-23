@@ -84,11 +84,14 @@ export function parseList(text: string): ParseResult {
     const item: ParsedItem = { name, category, priority: p, when: groups, unless: not };
     if (marked) item.who = [WHO[marked[2].toLowerCase()]];
     if (q) item.qty = q;
-    if (note.join('|').trim()) item.note = note.join('|').trim();
+    if (note.join('')) item.note = note.join(' | ');
     items.push(item);
   });
   return { items, errors };
 }
+
+/** one line stays one line: notes may have several */
+const flat = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 
 export function formatList(items: ParsedItem[]): string {
   const out: string[] = [];
@@ -96,16 +99,27 @@ export function formatList(items: ParsedItem[]): string {
   for (const it of items) {
     if (it.category !== category) {
       if (out.length) out.push('');
-      out.push('# ' + it.category);
+      out.push('# ' + flat(it.category));
       category = it.category;
     }
     // ids of single people mean nothing outside this list: „each person“ comes closest
     const who = it.who && it.who.length ? ' @' + (Object.keys(WHO).find((k) => WHO[k] === it.who![0]) || 'alle') : '';
-    const fields = [it.name + who, String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), it.note || ''];
+    const fields = [flat(it.name).replace(/\|/g, '/') + who, String(it.priority), it.when.map((g) => g.join('+')).join(', '), it.unless.join(', '), formatQuantity(it.qty), flat(it.note || '')];
     while (fields.length > 1 && !fields[fields.length - 1]) fields.pop();
     out.push(fields.join(' | '));
   }
   return out.join('\n') + '\n';
+}
+
+/** the entries whose name is not known yet (ignoring case and spaces), each name only once – also within one text */
+export function newByName<T extends { name: string }>(known: Iterable<string>, list: T[]): T[] {
+  const seen = new Set(Array.from(known, (n) => n.trim().toLowerCase()));
+  return list.filter((i) => {
+    const k = i.name.trim().toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 /** stable id for an item of the starter list, so seeding twice never duplicates */
