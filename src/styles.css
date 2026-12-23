@@ -104,6 +104,8 @@ body > .notice { margin: 8px 14px 0; }
 
 /* chips (configurator, conditions) */
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { max-width: 100%; }
+.chip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .chip { min-height: 48px; padding: 6px 16px; border-radius: 999px; font-size: 16px; flex-direction: column; gap: 0; line-height: 1.2; }
 .chip small { font-size: 12px; color: var(--muted); font-weight: 400; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -206,8 +208,8 @@ h3.cat { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; col
 .person-form > input { flex: 1 1 140px; width: auto; min-width: 0; }
 .person-row { border-top: 1px solid var(--line); }
 .person-row > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
-.person-row > summary small { color: var(--muted); }
-.person-row > summary .name { overflow-wrap: anywhere; font-weight: 600; }
+.person-row > summary small { color: var(--muted); flex: 0 0 auto; }
+.person-row > summary .name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .person-edit { display: flex; align-items: center; gap: 12px; }
 .person-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .person-row input.mono { margin-bottom: 8px; }

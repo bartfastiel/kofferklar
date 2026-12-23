@@ -26,6 +26,7 @@ function addForm(added: (p: Person) => void): HTMLElement {
         void createPerson(n, kid.checked).then((p) => {
           busy = false;
           name.value = '';
+          kid.checked = false;
           added(p);
         });
       },
@@ -63,11 +64,13 @@ export function peopleCard(): HTMLElement {
   /** ids of people with access; unknown while offline */
   let access: Set<string> | null = null;
   let openId = '';
+  let offline = false;
 
   const load = async () => {
     if (currentMode() !== 'server') return render();
     const res = await fetch('/api/members', { credentials: 'same-origin' }).catch(() => null);
     if (res && res.ok) access = new Set(((await res.json()) as { members: { id: string }[] }).members.map((m) => m.id));
+    offline = !access;
     render();
   };
 
@@ -84,6 +87,7 @@ export function peopleCard(): HTMLElement {
     const mine = !!me && me.user.id === p.id;
     const has = !!access && access.has(p.id);
     const state = mine ? 'du' : !access ? '' : has ? 'hat Zugang' : 'ohne Zugang';
+    const title = h('span', { class: 'name' }, p.name);
     const name = h('input', {
       type: 'text',
       value: p.name,
@@ -94,8 +98,18 @@ export function peopleCard(): HTMLElement {
       onkeydown: (e: Event) => (e as KeyboardEvent).key === 'Enter' && name.blur(),
       onchange: () => {
         const n = name.value.trim();
-        if (!n) return void (name.value = p.name);
-        void savePerson({ ...latest(p), name: n }).then(render);
+        if (!n) return void (name.value = latest(p).name);
+        if (n === latest(p).name) return;
+        if (people().some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())) {
+          name.value = latest(p).name;
+          return toast(n + ' gibt es schon');
+        }
+        // in place: redrawing here would swallow a tap on „Einladen“ and drop a link that is shown
+        void savePerson({ ...latest(p), name: n }).then(() => {
+          title.textContent = n;
+          name.setAttribute('aria-label', 'Name von ' + n);
+          toast('Name geändert');
+        });
       },
     });
     const kid = h('input', { type: 'checkbox', checked: !!p.kid, onchange: () => void savePerson({ ...latest(p), kid: kid.checked }).then(render) });
@@ -110,21 +124,28 @@ export function peopleCard(): HTMLElement {
       } else actions.append(h('button', { type: 'button', class: 'primary', onclick: () => void inviteTo({ person_id: p.id, role: 'editor' }, linkBox) }, 'Einladen'));
     }
     // with access: take that away first
-    if (!mine && (access ? !has : currentMode() !== 'server')) actions.append(confirmButton('Löschen', 'Wirklich löschen?', () => void deletePerson(p.id).then(render)));
+    if (!mine && (access ? !has : currentMode() !== 'server')) actions.append(confirmButton('Löschen', 'Wirklich löschen?', () => remove(latest(p))));
     return h(
       'details',
       { class: 'person-row', open: openId === p.id, 'data-id': p.id, ontoggle: (e: Event) => ((e.target as HTMLDetailsElement).open ? (openId = p.id) : openId === p.id && (openId = '')) },
-      h('summary', null, h('span', { class: 'name' }, p.name), h('small', null, [p.kid ? 'Kind' : '', state].filter(Boolean).join(' · '))),
+      h('summary', null, title, h('small', null, [p.kid ? 'Kind' : '', state].filter(Boolean).join(' · '))),
       h('div', { class: 'person-edit' }, name, h('label', { class: 'switch' }, kid, 'Kind')),
       actions,
       linkBox,
     );
   }
+  /** entries keep the person's id, so taking it back restores whose they are */
+  const remove = (p: Person) =>
+    void deletePerson(p.id).then(() => {
+      render();
+      toast(p.name + ' gelöscht', { label: 'Rückgängig', run: () => void savePerson(p).then(render) });
+    });
   const latest = (p: Person) => people().find((x) => x.id === p.id) || p;
 
   function render(): void {
     clear(list);
     for (const p of people()) list.append(row(p));
+    if (offline) list.append(h('p', { class: 'hint' }, 'Keine Verbindung: Personen lassen sich gerade nur anlegen und ändern.'));
   }
   render();
   void load();
