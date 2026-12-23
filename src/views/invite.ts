@@ -13,9 +13,10 @@ export async function copy(text: string, what: string): Promise<void> {
 
 /** creates an invite and shows its link */
 export async function invite(body: object, box: HTMLElement): Promise<void> {
-  const res = await post('/api/invites', body);
+  const res = await post('/api/invites', body).catch(() => null);
+  if (!res) return void (clear(box), box.append(h('p', { class: 'hint', role: 'alert' }, 'Einladen geht nur mit Verbindung.')));
   const data = await res.json().catch(() => ({}));
   clear(box);
-  if (!res.ok) return void box.append(h('p', { class: 'hint' }, (data.error && data.error.message) || 'Nicht möglich.'));
+  if (!res.ok) return void box.append(h('p', { class: 'hint', role: 'alert' }, (data.error && data.error.message) || 'Nicht möglich.'));
   box.append(h('input', { type: 'text', readonly: true, value: data.link, class: 'mono', 'aria-label': 'Einladungslink' }), h('button', { type: 'button', class: 'ghost', onclick: () => void copy(data.link, 'Link') }, 'Link kopieren'));
 }
