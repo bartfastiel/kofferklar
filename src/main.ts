@@ -42,6 +42,7 @@ function title(): string {
 function back(): string {
   const { route, id, params } = current();
   if (route === 'answers' || route === 'add') return link('trip', id);
+  if (route === 'settings' && params.get('trip')) return link('trip', params.get('trip') as string);
   if (route === 'item') return params.get('trip') ? link('trip', params.get('trip') as string) : link('items');
   return '#/';
 }

@@ -53,7 +53,7 @@ export function peoplePicker(now: () => Trip, change: (ids: string[]) => Promise
     h('p', { class: 'muted' }, 'Kleidung, Zahnbürste und Ähnliches steht dann bei jeder Person einzeln.'),
     box,
     addForm((p) => void change([...(now().people || []), p.id]).then(render)),
-    h('p', null, h('a', { href: link('settings') }, 'Personen verwalten und einladen')),
+    h('p', null, h('a', { href: link('settings', undefined, 'trip=' + encodeURIComponent(now().id)) }, 'Personen verwalten und einladen')),
     h('button', { type: 'button', class: 'primary wide sets-done', onclick: close }, 'Fertig'),
   );
 }
