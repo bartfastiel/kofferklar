@@ -148,6 +148,15 @@ export async function deleteTrip(id: string): Promise<void> {
   );
 }
 
+/** brings deleted records back, later than their tombstones; what somebody else has brought back already stays as it is */
+export async function restore(gone: { trip?: Trip; items: Item[] }): Promise<void> {
+  const raw = new Map([...(await allRaw('items')), ...(await allRaw('trips'))].map((r) => [r.id, r]));
+  const back = [...gone.items.map((value) => ({ store: 'items' as const, value })), ...(gone.trip ? [{ store: 'trips' as const, value: gone.trip }] : [])]
+    .filter(({ value }) => !raw.has(value.id) || raw.get(value.id)!.deleted)
+    .map(({ store, value }) => ({ store, value: { ...value, updated: Math.max(value.updated || 0, raw.get(value.id)?.updated || 0) } }));
+  if (back.length) await save(back);
+}
+
 /** adds items whose name is not on the list yet (case-insensitive, a name twice in the text once); returns how many, or
  *  null if this device does not know the list yet */
 export async function importItems(list: Omit<Item, 'id' | 'created'>[]): Promise<number | null> {

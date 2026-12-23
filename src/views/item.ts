@@ -6,7 +6,7 @@ import type { Item, Priority, Quantity } from '../data/types.ts';
 import { foldName, knownItem, learn } from '../learn.ts';
 import { go, link } from '../nav.ts';
 import { byCategory, fold, matches, tagsOf } from '../plan.ts';
-import { changeTrip, deleteItem, item, items, newItem, people, saveItem, trip } from '../state.ts';
+import { changeTrip, deleteItem, item, items, newItem, people, restore, saveItem, trip } from '../state.ts';
 import { chips, describeWhen } from '../ui/chips.ts';
 import { clear, confirmButton, h, segmented, toast } from '../ui/dom.ts';
 import { clearDraft, loadDraft, saveDraft } from '../ui/draft.ts';
@@ -378,7 +378,14 @@ export function itemView(root: HTMLElement, id: string, params: URLSearchParams)
       h('label', { class: 'field' }, 'Notiz', h('textarea', { rows: 2, maxlength: 300, oninput: (e: Event) => (it.note = (e.target as HTMLTextAreaElement).value.trim()) }, it.note || '')),
       status,
       h('div', { class: 'form-actions' }, h('a', { class: 'button ghost', href: back }, 'Abbrechen'), h('button', { type: 'submit', class: 'primary' }, 'Speichern')),
-      existing ? h('div', { class: 'form-actions' }, confirmButton('Gegenstand löschen', 'Wirklich löschen?', () => void deleteItem(it.id).then(() => (clearDraft(draftKey), (location.hash = back))))) : null,
+      existing ? h('div', { class: 'form-actions' }, confirmButton('Gegenstand löschen', 'Wirklich löschen?', () => {
+        const gone = item(it.id); // as stored, without unsaved edits
+        void deleteItem(it.id).then(() => {
+          clearDraft(draftKey);
+          location.hash = back;
+          if (gone) toast(gone.name + ' gelöscht', { label: 'Rückgängig', run: () => void restore({ items: [gone] }).then(() => window.dispatchEvent(new Event('hashchange'))) });
+        });
+      })) : null,
     );
   keepDraft(form, draftKey, blank, state);
   if (draft) root.append(draftHint(draftKey, () => (clear(root), itemView(root, id, params))));
