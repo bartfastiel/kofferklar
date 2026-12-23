@@ -64,11 +64,13 @@ export function peopleCard(): HTMLElement {
   /** ids of people with access; unknown while offline */
   let access: Set<string> | null = null;
   let openId = '';
+  let offline = false;
 
   const load = async () => {
     if (currentMode() !== 'server') return render();
     const res = await fetch('/api/members', { credentials: 'same-origin' }).catch(() => null);
     if (res && res.ok) access = new Set(((await res.json()) as { members: { id: string }[] }).members.map((m) => m.id));
+    offline = !access;
     render();
   };
 
@@ -143,6 +145,7 @@ export function peopleCard(): HTMLElement {
   function render(): void {
     clear(list);
     for (const p of people()) list.append(row(p));
+    if (offline) list.append(h('p', { class: 'hint' }, 'Keine Verbindung: Personen lassen sich gerade nur anlegen und ändern.'));
   }
   render();
   void load();

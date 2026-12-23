@@ -42,5 +42,5 @@ export function describeWho(i: Pick<Item, 'who'>, people: Person[]): string {
   if (who.indexOf('adults') >= 0) return 'je Erwachsenem';
   if (who.indexOf('kids') >= 0) return 'je Kind';
   const names = people.filter((p) => who.indexOf(p.id) >= 0).map((p) => p.name);
-  return names.length ? 'nur ' + names.join(', ') : '';
+  return names.length ? 'nur ' + names.join(', ') : 'nur für gelöschte Person';
 }

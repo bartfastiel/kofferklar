@@ -103,6 +103,8 @@ body > .notice { margin: 8px 14px 0; }
 
 /* chips (configurator, conditions) */
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { max-width: 100%; }
+.chip span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .chip { min-height: 48px; padding: 6px 16px; border-radius: 999px; font-size: 16px; flex-direction: column; gap: 0; line-height: 1.2; }
 .chip small { font-size: 12px; color: var(--muted); font-weight: 400; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
